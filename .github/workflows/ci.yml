@@ -104,6 +104,15 @@ jobs:
         env:
           PW_REPORT: ja-layout
 
+      - name: Long tasks while scrolling the home (informational, CPU 4× — reported only, not a gate)
+        # Enforced at 200 ms locally (npm run perf). The runner has no GPU, so the GPU process draws and
+        # compiles shaders on the CPU; the result is in perf-results/perf/scroll-longtask.json.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: npx playwright test --project=perf tests/perf/scroll-longtask.spec.ts
+        env:
+          PW_REPORT: scroll-longtask
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v7

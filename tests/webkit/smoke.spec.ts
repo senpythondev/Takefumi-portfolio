@@ -14,15 +14,14 @@ for (const locale of ['ja', 'en'] as const) {
     await expect(page.locator('section[data-layer]')).toHaveCount(9);
     const width = page.viewportSize()?.width ?? 0;
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const metric = page.locator('a.metric[data-metric="auction-errors"]').first();
-    // While the 3D intro plays, the number can still be fading in: wait until it can take the click
-    // (it failed its first attempt twice on CI, 2026-12-16).
-    await metric.scrollIntoViewIfNeeded();
+    // A number in the hero (shown from the first view in every mode). The auction number used before sits
+    // in its act's result, which the cinema reveals only when that act is scrolled to its last beat, so in
+    // WebKit's cinema mode it stayed hidden (CI 49885032833, 2026-12-17).
+    const metric = page.locator('.chips a.metric').first();
     await expect(metric).toBeVisible();
-    await metric.click({ trial: true });
     await metric.click();
     const dialog = page.locator('dialog#evidence-dialog');
-    await expect(dialog.locator('.evidence-figure')).toBeVisible();
+    await expect(dialog.locator('.evidence-panel')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     expect(errors).toEqual([]);
