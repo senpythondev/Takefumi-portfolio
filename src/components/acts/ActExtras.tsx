@@ -224,37 +224,21 @@ export async function DeepExtras({ layer, ctx }: { layer: Layer; ctx: RichContex
   );
 }
 
-/** 5: the years the AI tools came into use (plain dates, no confidence label). */
-export async function CatchupExtras({ layer }: { layer: Layer }) {
+/**
+ * v2.6: the end of the 「経歴とスキル」 section — the three creeds of the bedrock, in one short row,
+ * and the line from Helsinki.
+ */
+export async function CareerOutro({ bedrock }: { bedrock: Layer }) {
   const t = await getTranslations('cinema');
-  const timeline = blocksOf(layer, 'timeline')[0];
-  if (!timeline) return null;
+  const creeds = blocksOf(bedrock, 'creeds')[0]?.items ?? [];
   return (
-    <ol className="ai-years" aria-label={t('aiYears')}>
-      {timeline.items.map((item) => (
-        <li key={item.what}>
-          <span className="ai-years-when">{item.when}</span>
-          <span className="ai-years-what">{item.what}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** 6: the three creeds carved in the bedrock, and the line from Helsinki. */
-export async function BedrockExtras({ layer }: { layer: Layer }) {
-  const t = await getTranslations('cinema');
-  const creeds = blocksOf(layer, 'creeds')[0]?.items ?? [];
-  return (
-    <>
-      <ol className="creeds" aria-label={t('creeds')}>
-        {creeds.map((c, i) => (
-          <li key={c} data-creed={i}>
-            {c}
-          </li>
+    <div className="career-outro">
+      <ol className="career-creeds" aria-label={t('creeds')}>
+        {creeds.map((c) => (
+          <li key={c}>{c}</li>
         ))}
       </ol>
-      <p className="bedrock-line">{layer.lead}</p>
-    </>
+      <p className="career-origin">{bedrock.lead}</p>
+    </div>
   );
 }

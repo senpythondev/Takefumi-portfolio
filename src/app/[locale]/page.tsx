@@ -3,7 +3,8 @@ import { hasLocale } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { getContent, metricLayers, metricMap, type Layer } from '@/content';
-import { ACTS, isWorkId, kanjiOf, type Act as ActDef } from '@/content/acts';
+import { ACTS, isWorkId, type Act as ActDef } from '@/content/acts';
+import { HOME_LAYERS } from '@/content/layer-ids';
 import { COMPARE } from '@/content/results';
 import { routing } from '@/i18n/routing';
 import { LINKS, SCHEMA_ORG } from '@/content/links';
@@ -18,18 +19,19 @@ import { Act } from '@/components/acts/Act';
 import { ActCompare } from '@/components/acts/ActCompare';
 import { ActIndex } from '@/components/acts/ActIndex';
 import { Ledger, ledgerRows } from '@/components/acts/Ledger';
-import { AuctionExtras, BedrockExtras, CatchupExtras, CurrentExtras, DeepExtras, GentenExtras, PatentExtras, PhpExtras } from '@/components/acts/ActExtras';
+import { AuctionExtras, CareerOutro, CurrentExtras, DeepExtras, GentenExtras, PatentExtras, PhpExtras } from '@/components/acts/ActExtras';
+import { workPath } from '@/components/acts/anchors';
+import { PatentLive } from '@/components/acts/PatentLive';
 import { FinaleDrawer } from '@/components/acts/FinaleDrawer';
 import { StageLoader } from '@/three/StageLoader';
 import { LayerTracker } from '@/lib/scroll/LayerTracker';
-import { layer as layerColor, type LayerColorId } from '@/styles/tokens';
-import { CoreNav } from '@/components/layout/CoreNav';
 import { DebugHudLoader } from '@/components/debug/DebugHudLoader';
 
 /**
- * The cinematic home (docs/STORYBOARD.md v2.1): acts only. The hero (acts 0–1), the split core as
- * the index (act 2), then one act per layer — each a pinned frame with its headline, two or three
- * big numbers and the link to its case study (/[locale]/work/[id], where the long texts live).
+ * The cinematic home (docs/STORYBOARD.md v2.6): ten sections. The hero and the split core as the
+ * index (one passage), the six projects, 「経歴とスキル」 (the deep layers, the catch-up and the
+ * bedrock in one) and the finale — each a pinned frame with its headline, two or three big numbers
+ * and the link to its case study (/[locale]/work/[id], where the long texts live).
  * Everything here is server-rendered HTML; the 3D worlds behind are aria-hidden decoration.
  * Each metric's evidence lives on its own static page (/[locale]/evidence/[id]).
  */
@@ -39,9 +41,8 @@ export default async function Page({ params }: PageProps<'/[locale]'>) {
   setRequestLocale(locale);
 
   const content = getContent(locale);
+  const other = routing.locales.find((l) => l !== locale) ?? routing.defaultLocale;
   const tc = await getTranslations('confidence');
-  const tn = await getTranslations('nav');
-  const td = await getTranslations('depth');
   const te = await getTranslations('evidence');
   const tcin = await getTranslations('cinema');
   const ctx: RichContext = {
@@ -55,19 +56,21 @@ export default async function Page({ params }: PageProps<'/[locale]'>) {
   const layers = new Map(content.layers.map((l) => [l.id, l]));
   const layerAt = (id: string) => layers.get(id as Layer['id']) as Layer;
   const surface = layerAt('surface');
-  // Catch-up: each duration is captioned with the project it belongs to.
+  // The career section's catch-up durations: each captioned with the project it belongs to.
   const firstLayer = metricLayers(content);
   const projectCaptions = Object.fromEntries(
-    content.cinema.acts.catchup.metrics.map((id) => {
+    (content.cinema.acts.deep.also ?? []).map((id) => {
       const metric = ctx.metrics.get(id);
       const project = layerAt(firstLayer.get(id) ?? 'catchup');
       return [id, `${project.title}：${metric?.label ?? ''}`];
     }),
   );
 
-  // §13.3: the results ledger — the finale's list, and what each band of the navigator records.
+  // §13.3: the results ledger — the finale's list.
   const ledger = ledgerRows(content, ctx);
-  const recorded = new Map(ledger.map((row) => [row.layer.id as string, row.text]));
+  // The home's layers (v2.6): nine bands; the deep layers' band is the career section.
+  const homeLayers = HOME_LAYERS.map((id) => layerAt(id));
+  const careerTitle = content.cinema.careerTitle;
 
   const extras = (act: ActDef, layer: Layer): ReactNode => {
     switch (act.id) {
@@ -83,10 +86,6 @@ export default async function Page({ params }: PageProps<'/[locale]'>) {
         return <PatentExtras />;
       case 'deep':
         return <DeepExtras layer={layer} ctx={ctx} />;
-      case 'catchup':
-        return <CatchupExtras layer={layer} />;
-      case 'bedrock':
-        return <BedrockExtras layer={layer} />;
       case 'next':
         return (
           <>
@@ -132,23 +131,14 @@ export default async function Page({ params }: PageProps<'/[locale]'>) {
           }).replace(/</g, '\\u003c'),
         }}
       />
-      <SiteHeader locale={locale} person={content.person} />
-      {/* §10-H: sound is optional and off; the audio code is fetched only when this is switched on. */}
-      <button type="button" className="sound-toggle needs-cinema" data-sound-toggle="" aria-pressed="false" aria-label={tcin('soundLabel')}>
-        <span aria-hidden="true" className="sound-toggle-bars">
-          <i />
-          <i />
-          <i />
-        </span>
-        {tcin('sound')}
-      </button>
-      {/* §12.3: the first hint is built on the client when the cinema runs (its two phrases travel as data). */}
-      <main id="main" tabIndex={-1} data-cursor-enter={tcin('enter')} data-cursor-read={tcin('read')} data-hint-scroll={tcin('hintScroll')} data-hint-band={tcin('hintBand')}>
+      <SiteHeader locale={locale} person={content.person} langHref={{ href: `/${other}`, locale: other }} progress />
+      <main id="main" tabIndex={-1} data-cursor-enter={tcin('enter')} data-cursor-read={tcin('read')}>
         <Hero layer={surface} person={content.person} ctx={ctx} nextAnchor="index" coreHeadline={content.cinema.coreHeadline} />
-        <ActIndex layers={content.layers} guide={content.cinema.indexGuide} locale={locale} />
+        <ActIndex layers={homeLayers} guide={content.cinema.indexGuide} locale={locale} titles={{ deep: careerTitle }} />
         {ACTS.filter((a) => a.layer && a.layer !== 'surface').map((act) => {
           const layer = layerAt(act.layer as string);
-          const index = content.layers.indexOf(layer);
+          const index = homeLayers.indexOf(layer);
+          const career = act.id === 'deep';
           return (
             <Act
               key={act.id}
@@ -157,8 +147,11 @@ export default async function Page({ params }: PageProps<'/[locale]'>) {
               index={index}
               copy={content.cinema.acts[act.id as keyof typeof content.cinema.acts]}
               ctx={ctx}
-              captions={act.id === 'catchup' ? projectCaptions : undefined}
               work={isWorkId(act.id)}
+              title={career ? careerTitle : undefined}
+              minor={career ? { ids: content.cinema.acts.deep.also ?? [], captions: projectCaptions } : undefined}
+              outro={career ? <CareerOutro bedrock={layerAt('bedrock')} /> : act.id === 'patent' ? <PatentLive /> : undefined}
+              cases={career ? [{ href: workPath(locale, 'catchup'), label: layerAt('catchup').title }] : undefined}
               compare={act.id in COMPARE ? <ActCompare id={act.id} layer={layer} cinema={content.cinema} ctx={ctx} /> : undefined}
               after={act.id === 'next' ? <FinaleDrawer next={layer} surface={surface} ctx={ctx} /> : undefined}
             >
@@ -167,12 +160,9 @@ export default async function Page({ params }: PageProps<'/[locale]'>) {
           );
         })}
       </main>
-      <SiteFooter />
-      <CoreNav
-        label={tn('core')}
-        layers={content.layers.map((l, index) => ({ id: l.id, depth: td('label', { index }), title: l.title, color: layerColor[l.id as LayerColorId], kanji: kanjiOf(l.id), result: recorded.get(l.id) }))}
-        recordedLabel={tcin('recorded')}
-      />
+      {/* Filled only if the 3D could not be restored after two lost GPU contexts (src/three/boot.ts). */}
+      <p className="stage-note" role="status" data-stage-note={tcin('stageNote')} />
+      <SiteFooter locale={locale} home />
       <span id={METRIC_HINT_ID} hidden>
         {te('open')}
       </span>

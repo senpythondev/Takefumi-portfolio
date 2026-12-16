@@ -27,13 +27,13 @@ for (const size of sizes.length ? sizes : ['1440x810', '390x844']) {
   await page.screenshot({ path: `${out}/${size}-act0-loading.png` });
   await page.waitForFunction(() => document.documentElement.dataset.world === 'live', null, { timeout: 180000 }).catch(() => errors.push('world not live'));
   // Opacity, not visibility: the act text sets `visibility: visible` on itself.
-  if (process.env.ACT_BARE) await page.addStyleTag({ content: 'main, header, footer, .site-header, .site-footer, .core-nav, .core-toggle, .depth-meter { opacity: 0 !important; } nextjs-portal { display: none !important; }' });
+  if (process.env.ACT_BARE) await page.addStyleTag({ content: 'main, header, footer, .site-header, .site-footer, .stage-note { opacity: 0 !important; } nextjs-portal { display: none !important; }' });
   for (const vh of stops) {
     await page.evaluate((v) => window.scrollTo(0, v * window.innerHeight), vh);
     await page.waitForTimeout(wait);
     const name = `${size}-${String(vh.toFixed(2)).replace('.', '_')}vh`;
     await page.screenshot({ path: `${out}/${name}.png` });
-    console.log(name, await page.evaluate(() => `y=${Math.round(scrollY)} act-on=${document.documentElement.hasAttribute('data-act-on')} layer=${document.documentElement.dataset.layer ?? ''}`));
+    console.log(name, await page.evaluate(() => `y=${Math.round(scrollY)} layer=${document.documentElement.dataset.layer ?? ''}`));
   }
   if (errors.length) console.log(size, [...new Set(errors)].slice(0, 4).join('\n').slice(0, 1200));
   await context.close();

@@ -108,17 +108,7 @@ const BUILDERS: ((s: Seg) => void)[] = [
       s.push(cx - tx, y, cz - tz, cx + tx, y, cz + tz, cx + tx, y, cz + tz, cx + tx, y + 0.12, cz + tz, cx + tx, y + 0.12, cz + tz, cx - tx, y + 0.12, cz - tz, cx - tx, y + 0.12, cz - tz, cx - tx, y, cz - tz);
     }
   },
-  // 8 catch-up: the borehole rushing past.
-  (s) => {
-    for (let i = 0; i < 6; i += 1) ring(s, 0, 0.35, -0.5 + i * 0.2, 0.12 + i * 0.05, 20, 'z');
-    s.push(0, 0.35, -0.6, 0, 0.35, 0.6);
-  },
-  // 9 bedrock: three creeds carved in rock.
-  (s) => {
-    for (let k = 0; k < 3; k += 1) s.push(-0.4, 0.2 + k * 0.16, 0, 0.4 - k * 0.1, 0.2 + k * 0.16, 0);
-    curve(s, (t) => [-0.5 + t, 0.02 * Math.sin(t * 20), 0], 16);
-  },
-  // 10 the next layer: an empty frame.
+  // 8 the next layer: an empty frame.
   (s) => {
     box(s, 0, 0, 0.6, 0.3, 0.4);
   },

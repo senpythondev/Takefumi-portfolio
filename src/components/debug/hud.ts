@@ -4,7 +4,10 @@
  * "10秒間計測" records 10 s of frames and copies the result as JSON (falls back to a selectable box).
  * Frames are also kept per act of the cinematic home (STORYBOARD M1: fps per act), so one scroll
  * through the page on a real device gives the numbers for each act.
+ * 「ログをコピー」 copies the diagnostic log (src/lib/diag.ts): quality changes and their reasons, WebGL
+ * context events, long frames and their sources, fps of the last 60 s, heap, renderer memory, worlds.
  */
+import { diag } from '@/lib/diag';
 import { scrollStore } from '@/lib/scroll/store';
 
 type StageDebug = { info: () => { geometries: number; textures: number; programs: number; calls: number }; quality: () => string };
@@ -36,15 +39,18 @@ function device() {
     cores: nav.hardwareConcurrency,
     memoryGB: nav.deviceMemory ?? null,
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    saveData: (nav as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ?? null,
+    // The highest animation-frame rate seen in the last minute: the screen's refresh rate, roughly.
+    refreshEstimateHz: Math.max(0, ...diag.snapshot().fpsLast60s.map((f) => f.raf)) || null,
   };
 }
 
 /**
- * Where the page is: the act of the cinematic home (STORYBOARD v2.1 — the hero, acts 1–2, every
- * section, the finale), so fps and frame times can be read per act.
+ * Where the page is: the act of the cinematic home (STORYBOARD v2.6 — the hero, acts 1–2, every
+ * section (`deep` is the career section), the finale), so fps and frame times can be read per act.
  */
 type Act = string;
-const ACTS: Act[] = ['hero', 'surface', 'explode', 'current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'catchup', 'bedrock', 'next', 'drawer'];
+const ACTS: Act[] = ['hero', 'surface', 'explode', 'current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'next', 'drawer'];
 
 function actLocator() {
   let ranges: { act: Act; from: number; to: number }[] = [];
@@ -77,10 +83,13 @@ export function mountHud(): void {
   panel.setAttribute('aria-label', 'Debug HUD');
   panel.innerHTML = `<pre class="debug-hud-stats"></pre>
     <button type="button" class="debug-hud-measure">10秒間計測</button>
+    <button type="button" class="debug-hud-log">ログをコピー</button>
     <textarea class="debug-hud-out" rows="6" readonly hidden aria-label="Measurement JSON"></textarea>`;
   document.body.appendChild(panel);
   const stats = panel.querySelector('pre') as HTMLPreElement;
-  const button = panel.querySelector('button') as HTMLButtonElement;
+  const button = panel.querySelector('.debug-hud-measure') as HTMLButtonElement;
+  const logButton = panel.querySelector('.debug-hud-log') as HTMLButtonElement;
+  diag.start();
   const out = panel.querySelector('textarea') as HTMLTextAreaElement;
 
   // Rolling frame times (last ~2 s) for the live display.
@@ -143,6 +152,7 @@ export function mountHud(): void {
       `fps ${s.fpsAvg} (1% low ${s.fpsLow1})`,
       `quality ${snap.quality}  layer ${snap.layer}`,
       r ? `calls ${r.calls}  geo ${r.geometries}  tex ${r.textures}  prog ${r.programs}` : 'renderer: not running (static)',
+      lastEvents(),
       `long tasks ${longTasks}  dpr ${window.devicePixelRatio}  INP ${interactions.size ? `${inpWorst} ms (${interactions.size} interactions)` : '— (tap or press a key)'}`,
       `per act (fps avg / 1% low): ${
         ACTS.filter((a) => bucketOf(a).length > 30)
@@ -154,6 +164,34 @@ export function mountHud(): void {
       }`,
     ].join('\n');
   }, 500);
+
+  function lastEvents(): string {
+    const log = diag.snapshot();
+    const q = [...log.events].reverse().find((e) => e.kind === 'quality');
+    const ctx = log.events.filter((e) => e.kind === 'context').length;
+    const worlds = Array.isArray(log.worldsMounted) ? (log.worldsMounted as string[]).join(',') || '—' : '—';
+    return `last change ${q ? `${String(q.from)}→${String(q.to)} (${String(q.reason)})` : '—'}  context events ${ctx}  long frames ${log.longFrames.length}  worlds ${worlds}`;
+  }
+
+  // 「ログをコピー」: the whole diagnostic log, with this HUD's own readings and the device.
+  logButton.addEventListener('click', async () => {
+    const json = JSON.stringify(
+      { ...diag.snapshot(), hud: { inpWorstMs: interactions.size ? inpWorst : null, interactions: interactions.size, perAct: actSummary(), ...snapshot() }, device: device() },
+      null,
+      2,
+    );
+    out.value = json;
+    out.hidden = false;
+    try {
+      await navigator.clipboard.writeText(json);
+      logButton.textContent = 'ログをコピーしました';
+    } catch {
+      out.focus();
+      out.select();
+      logButton.textContent = 'ログを選択してコピーしてください';
+    }
+    window.setTimeout(() => (logButton.textContent = 'ログをコピー'), 4000);
+  });
 
   button.addEventListener('click', () => {
     if (recording) return;

@@ -24,7 +24,6 @@ import type { Holograms } from '../holo';
 import type { Dust, Sparks } from './Director';
 import type { Dissolve } from './dissolve';
 import type { Thread } from './thread';
-import type { Tunnel } from './tunnel';
 import { Spring, clamp01, easeOutCubic, mix, seg } from './motion';
 import { postLive } from './post-live';
 import { BANDS, CORE_RADIUS, HUB_FOV, HUB_GAP, HUB_Z, shotAt, type Frame } from './shots';
@@ -51,9 +50,9 @@ export function createDirectorRun({
   dissolve,
   worlds,
   scene,
-  tunnel,
   thread,
-  tier,
+  initial,
+  tierNow,
 }: {
   wall: ReturnType<typeof createWall>;
   wallMaterial: WallMaterial;
@@ -69,9 +68,11 @@ export function createDirectorRun({
   dissolve: Dissolve;
   worlds: ReturnType<typeof createWorldHost>;
   scene: Scene;
-  tunnel: Tunnel;
   thread: Thread;
-  tier: 'high' | 'medium' | 'low';
+  /** The tier everything was allocated for (the starting tier). */
+  initial: 'high' | 'medium' | 'low';
+  /** The tier now (the automatic adjustment changes it without rebuilding anything). */
+  tierNow: () => 'high' | 'medium' | 'low';
 }) {
   const controller = createWallController(wall.get('low'));
   // The story position (v2.5 §9): decided by the scroll alone (src/content/acts.ts `storyAt`), behind
@@ -80,7 +81,6 @@ export function createDirectorRun({
   const story = new Spring(0, 18);
   let storyRaw = -1;
   let storyStill = 0;
-  const nav = new Spring(1, 5);
   const hover = Array.from({ length: BANDS }, () => new Spring(0, 9));
   // The band turned to the camera, smoothed: after a flight the new band turns forward instead of snapping.
   const frontS = Array.from({ length: BANDS }, () => new Spring(0, 8));
@@ -216,8 +216,10 @@ export function createDirectorRun({
   window.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
   // ── §11.1 (v2.4): the stardust over the whole viewport, drawn to the pointer ──
-  // (Twice the default amount is allocated, so the tuning can raise it; `tune.stars` 1 draws half.)
-  const stardust = createStardust(2 * (coarse ? (tier === 'high' ? 130 : tier === 'medium' ? 100 : 75) : tier === 'high' ? 320 : tier === 'medium' ? 230 : 160));
+  // Owner, 2026-12-16: half of v2.5's amount. Allocated once for the starting tier; a lower tier
+  // draws (and simulates) only its share, and the tuning can only lower it.
+  const STARS = coarse ? { high: 80, medium: 60, low: 40 } : { high: 160, medium: 110, low: 70 };
+  const stardust = createStardust(STARS[initial]);
   const starDim = new Spring(1, 6);
   scene.add(stardust.points);
 
@@ -274,14 +276,10 @@ export function createDirectorRun({
     set.add(name);
   };
   const worldActs = ACTS.filter((a) => a.layer && a.layer !== 'surface').map((a) => a.id as WorldId);
+  let worldSlot: WorldId | null = null;
 
-  // §10-E: a flight from the index enters this act from outside; a plain scroll travels inside the core.
-  let flightAct = -1;
-  const firstWorld = 2;
-  const lastWorld = ACTS.findIndex((a) => a.id === 'bedrock');
-  // §10-F: how fast the story moves (0–1), smoothed; §10-C: the thread of evidence.
-  const speedS = new Spring(0, 5);
-  let lastG = 0;
+  // §10-C: the thread of evidence. (v2.6: the tunnel inside the core (§10-E) and the speed streaks
+  // (§10-F) were removed: each section is left and entered through the split core, like a band click.)
   const threadGrow = new Spring(0, 5);
   const threadAt = { x: 0, y: 0, seed: 0 };
   const followV = new Vector3();
@@ -309,7 +307,6 @@ export function createDirectorRun({
         // A flight from the index: start from the target act's first frame (the same hub framing)
         // instead of sweeping through every act between.
         story.snap(scrollLive.jumpTo);
-        flightAct = scrollLive.jumpTo;
         scrollLive.jumpTo = -1;
       }
       storyStill = Math.abs(raw - storyRaw) < 1e-6 ? storyStill + delta : 0;
@@ -339,22 +336,25 @@ export function createDirectorRun({
       const w = isWorld || isFinale ? worlds.get(act.id) : null;
       const inWorld = !!w && isWorld && ((phase === 'entry' && e >= 0.55) || phase === 'story' || (phase === 'return' && r < 0.45));
 
-      // ── 2. Worlds: mounted around the current act, fetched two ahead ──
+      // ── 2. Worlds: ONE mounted at a time (owner, 2026-12-16) ──
+      // The act's own world; once it and its return particles have gone (r ≥ 0.65), the next act's
+      // world takes its place, so it is ready when its entry plays. Back up past r < 0.4 the
+      // act's own world returns (the gap keeps a visitor hovering at the edge from rebuilding both).
+      // The next world's code and CPU data are prepared ahead; nothing else is mounted.
       const wi = worldActs.indexOf(act.id as WorldId);
       const keep: WorldId[] = [];
       if (wi >= 0) {
-        for (const d of [-1, 0, 1]) {
-          const id = worldActs[wi + d];
-          if (id) keep.push(id);
-        }
-        for (const d of [2, 3]) {
-          const id = worldActs[wi + d];
-          if (id) worlds.prefetch(id);
-        }
+        const own = act.id as WorldId;
+        const next = worldActs[wi + 1];
+        if (worldSlot !== own && worldSlot !== next) worldSlot = own;
+        if (worldSlot === own && next && phase === 'return' && r >= 0.65) worldSlot = next;
+        else if (worldSlot === next && (phase !== 'return' || r < 0.4)) worldSlot = own;
+        keep.push(worldSlot);
+        if (next) worlds.prefetch(next);
       } else if (G > 1.3) {
         keep.push(worldActs[0] as WorldId);
-        if (worldActs[1]) worlds.prefetch(worldActs[1]);
-      }
+        worldSlot = worldActs[0] as WorldId;
+      } else if (G > 0.8) worlds.prefetch(worldActs[0] as WorldId);
       if (G > 0.6) loadHolo();
 
       // ── Motes and stars toward the pointer (§11.1) ──
@@ -371,7 +371,7 @@ export function createDirectorRun({
       const starOn = clamp01(star.on.step(starThere, delta));
       const starX = star.x.step(pointer.x * 0.5 + 0.5, delta);
       const starY = star.y.step(0.5 - pointer.y * 0.5, delta);
-      stardust.frame(elapsed, delta, aspect, starX, starY, starOn, star.x.v, star.y.v / aspect, G, tune.starLight * starDim.x, dpr, height, tune.starPull, tune.stars / 2);
+      stardust.frame(elapsed, delta, aspect, starX, starY, starOn, star.x.v, star.y.v / aspect, G, tune.starLight * starDim.x, dpr, height, tune.starPull, (Math.min(1, tune.stars) * STARS[tierNow()]) / STARS[initial]);
       const attracting =
         stardust.moving() ||
         star.on.moving(starThere) ||
@@ -423,9 +423,8 @@ export function createDirectorRun({
       // The index: which band is pointed at, hovered or focused.
       const hub = (i === 1 && shot.hub > 0.5) || (isFinale && p > 0.45);
       scrollLive.hub = hub;
-      scrollLive.rock = (i <= 1 && wallDim > 0.3) || (act.id === 'bedrock' && inWorld && phase === 'story');
+      scrollLive.rock = i <= 1 && wallDim > 0.3;
       scrollLive.layer = act.layer ?? 'surface';
-      scrollLive.gold = story.moving(raw) && ((act.id === 'php-audit' && p > 0.5 && p < 0.8) || (isFinale && p > 0.15 && p < 0.5));
       let hoverBand = hub ? (scrollLive.pointerBand >= 0 ? scrollLive.pointerBand : scrollLive.linkBand) : -1;
       if (hub && hoverBand < 0 && coarse && i === 1) hoverBand = Math.min(BANDS - 1, Math.floor(seg(b, 0.55, 0.85, lin) * BANDS));
       if (isFinale && hoverBand !== BANDS - 1) hoverBand = -1;
@@ -444,12 +443,7 @@ export function createDirectorRun({
       const drawerP = clamp01(acts.drawer ?? 0);
       const o = outer.current;
       const n = inner.current;
-      // §10-E: between two consecutive sections the camera stays inside the core.
-      if (flightAct >= 0 && (i !== flightAct || p > 0.2)) flightAct = -1;
-      const tunnelOut = isWorld && phase === 'return' && i < lastWorld;
-      const tunnelIn = isWorld && phase === 'entry' && i > firstWorld && flightAct !== i;
-      const inTunnel = tunnelOut || tunnelIn;
-      const coreVisible = (i <= 1 && c.visible) || (isWorld && !inWorld && !inTunnel) || isFinale;
+      const coreVisible = (i <= 1 && c.visible) || (isWorld && !inWorld) || isFinale;
       let scale = 1;
       if (o && n) {
         const halfH = Math.tan(((HUB_FOV / 2) * Math.PI) / 180) * HUB_Z;
@@ -560,9 +554,6 @@ export function createDirectorRun({
             if (inWorld) {
               w.pose(0.15, wide, worldPose);
               setPose(pose, worldPose.pos, worldPose.look, mix(HUB_FOV, worldPose.fov, seg(e, 0.4, 1.0)));
-            } else if (tunnelIn) {
-              w.pose(0.15, wide, worldPose);
-              setPose(pose, worldPose.pos, worldPose.look, HUB_FOV);
             } else blendPose(pose, hubPose, facePose, seg(e, 0.0, 0.45));
             worldFade = seg(e, 0.7, 1.0);
           } else if (phase === 'story') {
@@ -572,9 +563,6 @@ export function createDirectorRun({
             if (inWorld) {
               w.pose(0.85, wide, worldPose);
               setPose(pose, worldPose.pos, worldPose.look, mix(worldPose.fov, HUB_FOV, seg(r, 0.0, 0.6)));
-            } else if (tunnelOut) {
-              w.pose(0.85, wide, worldPose);
-              setPose(pose, worldPose.pos, worldPose.look, HUB_FOV);
             } else blendPose(pose, facePose, hubPose, seg(r, 0.55, 0.85));
             worldFade = 1 - seg(r, 0.0, 0.32);
           }
@@ -611,20 +599,6 @@ export function createDirectorRun({
         camera.updateMatrixWorld();
       }
 
-      // ── §10-E: the passage inside the core, between consecutive sections ──
-      const tunnelAmount = tunnelOut ? seg(r, 0.18, 0.5) : tunnelIn ? 1 - seg(e, 0.5, 0.85) : 0;
-      const k2 = tunnelOut ? i + 1 : i - 1;
-      if (inTunnel) {
-        const from = ACTS[tunnelOut ? i : k2] as (typeof ACTS)[number];
-        const to = ACTS[tunnelOut ? k2 : i] as (typeof ACTS)[number];
-        (tunnel.material.uniforms.uFrom!.value as Color).set(layerColor[(from.layer ?? 'next') as LayerColorId]);
-        (tunnel.material.uniforms.uTo!.value as Color).set(layerColor[(to.layer ?? 'next') as LayerColorId]);
-      }
-      // §10-F: the speed of the story, as light.
-      const speed = speedS.step(Math.min(1, (Math.abs(G - lastG) / Math.max(delta, 1e-3)) * 2.2), delta);
-      lastG = G;
-      ATTRACT.uSpeed.value = speed * 0.55;
-      tunnel.frame(camera, tunnelAmount, tunnelOut ? r * 0.5 : 0.5 + e * 0.5, elapsed, speed);
 
       // ── 6. Entry / return particles ──
       let morph = 0;
@@ -649,9 +623,6 @@ export function createDirectorRun({
       dissolve.points.visible = alpha > 0.001;
       dissolve.material.uniforms.uMorph!.value = morph;
       dissolve.material.uniforms.uAlpha!.value = alpha;
-      // §10-D: the bedding winds like floated ink before it leaves, each act its own way.
-      const wind = phase === 'entry' ? seg(e, 0.36, 0.8) * (1 - seg(e, 0.8, 1.0)) : phase === 'return' ? seg(r, 0.62, 0.3) : 0;
-      dissolve.material.uniforms.uSwirl!.value = (i % 2 ? -1 : 1) * (0.7 + 0.5 * ((i * 0.618) % 1)) * wind;
       dissolve.frame(camera.fov, aspect, elapsed, dpr);
 
       // ── 7. The world of the act ──
@@ -758,14 +729,9 @@ export function createDirectorRun({
       dust.material.uniforms.uAmount!.value = i === 0 ? shot.dust : isWorld && inWorld ? 0.25 : 0.55;
       dust.material.uniforms.uPixelRatio!.value = dpr;
       dust.points.visible = !(isWorld && inWorld);
-      postLive.dof = i <= 1 ? shot.dof : 0;
-      postLive.focus = camera.position.z - (outer.current?.position.z ?? 0);
-      const pulse = isWorld ? (phase === 'entry' ? Math.sin(Math.PI * seg(e, 0.35, 0.85, lin)) : phase === 'return' ? Math.sin(Math.PI * seg(r, 0.05, 0.55, lin)) : 0) : 0;
-      postLive.aberration = pulse * 0.9;
       // One exposure for every section: the auction's eight pillars are by far the brightest thing on
       // the site, and bloomed to white; inside that world the bloom is held back.
       postLive.bloom = act.id === 'auction' ? mix(1, 0.7, worldFade) : 1;
-      postLive.grain = pulse;
 
       // ── 10. The acts' HTML ──
       if (current !== act.id) {
@@ -803,9 +769,9 @@ export function createDirectorRun({
         // (--write, then --sink), the headline's ink (--ink), the result's bars and numbers (--reveal).
         const inkFrom = isFinale ? 0.35 : edges ? 0.151 : 0.19;
         const inkTo = isFinale ? 0.5 : edges ? mix(edges[0], edges[1], 0.6) : 0.3;
-        // (Written during the entry, and sunk into the background before the title card comes up.)
-        setVar(section, '--write', seg(p, 0.04, 0.115, lin).toFixed(3));
-        setVar(section, '--sink', seg(p, 0.115, 0.148, lin).toFixed(3));
+        // v2.6: written on the title card's mark while the card is up (the card holds the story still,
+        // so the brush follows the act's own scroll: 0.11–0.17 of it, the card's hold being 0.13–0.18).
+        setVar(section, '--write', seg(acts[act.id] ?? 0, 0.11, 0.17, lin).toFixed(3));
         setVar(section, '--ink', seg(p, inkFrom, inkTo, lin).toFixed(3));
         const revealFrom = edges ? mix(edges[3], beats.result, 0.45) : beats.result - 0.1;
         const reveal = isFinale ? 0 : seg(p, revealFrom, beats.result, lin);
@@ -826,10 +792,6 @@ export function createDirectorRun({
       const fade = clamp01(heroFade.step(heroTarget, delta));
       setVar(hero, '--hero-fade', easeOutCubic(fade).toFixed(3));
       setFlag(hero, 'data-gone', fade > 0.985);
-      // The navigator steps back while the core or a cut face owns the screen; it is there inside the worlds.
-      const actOn = (i === 0 && a > 0.25) || i === 1 || (isWorld && (p < 0.15 || p > 0.9)) || isFinale;
-      setFlag(root, 'data-act-on', actOn);
-      scrollLive.navOpacity = clamp01(nav.step(actOn ? 0 : 1, delta));
       setFlag(drawer, 'data-open', drawerP > 0.3);
 
       const decodingNow = runDecode(elapsed);
@@ -837,9 +799,7 @@ export function createDirectorRun({
         story.moving(raw) ||
         threadGrow.moving(aimed || following ? 1 : 0) ||
         followAmount > 0.001 ||
-        speed > 0.002 ||
         attracting ||
-        nav.moving(actOn ? 0 : 1) ||
         heroFade.moving(heroTarget) ||
         hover.some((s, j) => s.moving(j === hoverBand ? 1 : 0)) ||
         frontS.some((s) => Math.abs(s.v) > 1e-3) ||
@@ -917,8 +877,6 @@ export function createDirectorRun({
       stardust.dispose();
       root.removeEventListener('pointerleave', onLeave);
       ATTRACT.uAttractK.value = 0;
-      setFlag(root, 'data-act-on', false);
-      scrollLive.navOpacity = 1;
       scrollLive.settling = false;
       scrollLive.hub = false;
       scrollLive.rock = false;

@@ -1,23 +1,24 @@
 /**
- * Quality tier for the 3D stage (CLAUDE.md §3, PM_REVIEW_03 §8, PM_REVIEW_06 §5-5).
+ * Quality tier for the 3D stage (CLAUDE.md §2–3; owner, 2026-12-16).
  *
- *   high   desktop at start: every effect, DPR ≤ 2
- *   medium touch devices at start: DPR ≤ 1.5
- *   low    reached by PerformanceMonitor when frames drop: simplest materials, DPR 1
- *   static no WebGL2 / software renderer (reduced motion and Save-Data never even load the stage):
- *          no 3D at all, every piece of content still readable
+ *   high   desktop at start: bloom (half resolution) in one post pass, DPR ≤ 1.5
+ *   medium touch devices at start: no post-processing, DPR ≤ 1.25
+ *   low    the floor of the automatic adjustment: simplest materials, DPR 1
+ *   static no 3D at all: reduced motion, Save-Data, no WebGL2, WebGL drawn in software, `?quality=static`,
+ *          or two failed restores of a lost WebGL context. **Never because of the frame rate.**
  *
- * The starting tier is a simple, synchronous decision; PerformanceMonitor moves it up or down at
- * runtime from the measured frame rate. detect-gpu was removed (PM_REVIEW_06 §5-5): its benchmark
- * download (up to 156 KB per device) and extra round trip bought only a better first guess on weak
- * desktop GPUs, which PerformanceMonitor corrects within seconds anyway.
+ * The starting tier is a simple, synchronous decision; `createAdaptiveQuality` moves it between the
+ * starting tier and `low` from the frame rate actually drawn (see there).
  */
 import type { Quality } from '@/lib/scroll/store';
 
 export const QUALITY_ORDER: readonly Quality[] = ['static', 'low', 'medium', 'high'];
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i;
 
-export const DPR_CAP: Record<Exclude<Quality, 'static'>, number> = { high: 2, medium: 1.5, low: 1 };
+export type LiveQuality = Exclude<Quality, 'static'>;
+
+/** Owner, 2026-12-16: a 2× screen draws 56 % of its pixels on high. */
+export const DPR_CAP: Record<LiveQuality, number> = { high: 1.5, medium: 1.25, low: 1 };
 
 export type QualityDecision = { quality: Quality; reason: string; renderer: string | null };
 
@@ -50,36 +51,108 @@ export function decideQuality(forced: string | null): QualityDecision {
   return { quality: 'high', reason: 'desktop starts at high', renderer };
 }
 
-export function stepQuality(current: Quality, direction: 1 | -1): Quality {
-  const i = QUALITY_ORDER.indexOf(current) + direction;
-  return QUALITY_ORDER[Math.min(QUALITY_ORDER.length - 1, Math.max(0, i))] as Quality;
+const LIVE: readonly LiveQuality[] = ['low', 'medium', 'high'];
+
+/** Frames are counted in windows of this length; each window gives one frame rate. */
+const WINDOW_MS = 250;
+/** Step down when the median over 3 s is below 42 fps; step up when the median over 8 s is at least 57. */
+const DOWN_WINDOWS = 12;
+const DOWN_FPS = 42;
+const UP_WINDOWS = 32;
+const UP_FPS = 57;
+/** At least this long between two changes, and samples are ignored this long after one. */
+const DWELL_MS = 8000;
+const SETTLE_MS = 2000;
+/** After this many changes of direction, the tier no longer climbs for the rest of the visit. */
+const MAX_REVERSALS = 3;
+
+export type QualityChange = { from: LiveQuality; to: LiveQuality; reason: string };
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
 }
 
 /**
- * Turns PerformanceMonitor's incline/decline signals into tier changes.
+ * The automatic adjustment (replaces drei's PerformanceMonitor; owner, 2026-12-16). Fed with the time
+ * of every frame that is actually drawn.
  *
- * drei's own `flipflops`/`onFallback` is not used: it counts every signal, including inclines that
- * cannot apply at the top tier, so a smooth desktop at 'high' reached the fallback after four
- * windows (~10 s) and was demoted to 'low' (found in PM_REVIEW_06 3-10). Here only applied changes
- * count, and only a change of direction counts as oscillation. Once the tier has reversed
- * `maxReversals` times it stops climbing; declines always apply, so sustained load still reaches
- * 'static'.
+ * - Thresholds that do not depend on the screen's refresh rate (drei's default lower bound is 60 fps
+ *   above 100 Hz: a 120 Hz laptop at a steady 55 fps was stepped down until the 3D was gone).
+ * - Hysteresis: down below 42 fps (median of 3 s), up from 57 fps (median of 8 s).
+ * - Only continuous drawing counts: `idle()` (nothing to draw) and `settle()` (a mount, a compile, a
+ *   change of tier) discard the samples, so a pause or a one-off hitch cannot step the tier down.
+ * - At least 8 s between changes; the floor is `low` and the ceiling the starting tier; after three
+ *   changes of direction it stays at the lower tier for the rest of the visit.
  */
-export function createQualityGovernor(initial: Quality, maxReversals = 2) {
-  let current = initial;
+export function createAdaptiveQuality(start: LiveQuality) {
+  const ceiling = LIVE.indexOf(start);
+  let current = ceiling;
+  let windows: number[] = [];
+  let windowStart = -1;
+  let frames = 0;
+  let ignoreUntil = -Infinity;
+  let lastChange = -Infinity;
   let lastDirection: 0 | 1 | -1 = 0;
   let reversals = 0;
+
+  const reset = () => {
+    windows = [];
+    windowStart = -1;
+    frames = 0;
+  };
+
+  const change = (direction: 1 | -1, at: number, reason: string): QualityChange | null => {
+    if (lastDirection !== 0 && lastDirection !== direction) {
+      if (direction === 1 && reversals + 1 >= MAX_REVERSALS) return null;
+      reversals += 1;
+    }
+    const from = LIVE[current] as LiveQuality;
+    current += direction;
+    lastDirection = direction;
+    lastChange = at;
+    ignoreUntil = at + SETTLE_MS;
+    reset();
+    return { from, to: LIVE[current] as LiveQuality, reason };
+  };
+
   return {
-    get: (): Quality => current,
-    /** The new tier, or null when the signal changes nothing. */
-    step(direction: 1 | -1): Quality | null {
-      if (direction === 1 && reversals >= maxReversals) return null;
-      const next = stepQuality(current, direction);
-      if (next === current) return null;
-      if (lastDirection !== 0 && lastDirection !== direction) reversals += 1;
-      lastDirection = direction;
-      current = next;
-      return next;
+    get: (): LiveQuality => LIVE[current] as LiveQuality,
+    /** One frame was drawn at `at` (ms). Returns the change of tier it causes, if any. */
+    frame(at: number): QualityChange | null {
+      if (at < ignoreUntil) {
+        reset();
+        return null;
+      }
+      if (windowStart < 0) {
+        windowStart = at;
+        frames = 0;
+        return null;
+      }
+      frames += 1;
+      if (at - windowStart < WINDOW_MS) return null;
+      windows.push((frames * 1000) / (at - windowStart));
+      if (windows.length > UP_WINDOWS) windows.shift();
+      windowStart = at;
+      frames = 0;
+      if (at - lastChange < DWELL_MS) return null;
+      if (current > 0 && windows.length >= DOWN_WINDOWS) {
+        const m = median(windows.slice(-DOWN_WINDOWS));
+        if (m < DOWN_FPS) return change(-1, at, `median ${m.toFixed(1)} fps over 3 s < ${DOWN_FPS}`);
+      }
+      if (current < ceiling && windows.length >= UP_WINDOWS) {
+        const m = median(windows);
+        if (m >= UP_FPS) return change(1, at, `median ${m.toFixed(1)} fps over 8 s ≥ ${UP_FPS}`);
+      }
+      return null;
+    },
+    /** Drawing stopped (nothing changes, or the tab is hidden): the next samples start afresh. */
+    idle: reset,
+    /** A mount, a compile or another planned hitch: ignore the samples for a moment. */
+    settle(at: number, ms = SETTLE_MS) {
+      ignoreUntil = Math.max(ignoreUntil, at + ms);
+      reset();
     },
   };
 }

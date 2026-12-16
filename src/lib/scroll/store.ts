@@ -54,8 +54,6 @@ export const scrollLive: {
    * `join`: 0–1 while the section after the acts scrolls in (`[data-act-join]`).
    */
   acts: Record<string, number>;
-  /** 0–1: the navigator's 3D core steps back while the hero core owns the screen (set by the director). */
-  navOpacity: number;
   /** The director's springs are still moving: the low tier keeps drawing until they settle. */
   settling: boolean;
   /** Index of the band pointed at in 3D (the director's raycast), or -1. */
@@ -79,9 +77,7 @@ export const scrollLive: {
   /** §9-3: how far the result of the act on screen has been revealed by the scroll (0–1), and which act. */
   reveal: number;
   revealAct: string;
-  /** A sealing in gold is playing (3-4, the finale): the optional sound rings once (§10-H). */
-  gold: boolean;
-} = { progress: {}, acts: {}, navOpacity: 1, settling: false, pointerBand: -1, pointerBandAt: null, linkBand: -1, jumpTo: -1, hub: false, rock: false, layer: 'surface', thread: null, threadFollow: 0, reveal: 0, revealAct: '', gold: false };
+} = { progress: {}, acts: {}, settling: false, pointerBand: -1, pointerBandAt: null, linkBand: -1, jumpTo: -1, hub: false, rock: false, layer: 'surface', thread: null, threadFollow: 0, reveal: 0, revealAct: '' };
 
 export function useScrollState<T>(select: (s: ScrollState) => T): T {
   return useSyncExternalStore(

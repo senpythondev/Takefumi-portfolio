@@ -17,6 +17,8 @@ export function startLayerObserver(): () => void {
         const index = order.indexOf(id);
         const passed = order.slice(0, Math.max(index, scrollStore.get().passed.length - 1) + 1);
         scrollStore.set({ index, layerId: id, passed });
+        // CSS reads the current layer from <html data-layer> (the poster belongs to the surface only).
+        document.documentElement.dataset.layer = id;
       }
     },
     { rootMargin: '-40% 0px -60% 0px', threshold: 0 },

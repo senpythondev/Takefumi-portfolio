@@ -13,7 +13,7 @@ for (const locale of ['ja', 'en']) {
   await page.goto(`${base}/${locale}?quality=high`);
   await page.waitForFunction(() => document.documentElement.dataset.world === 'live', null, { timeout: 180000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.addStyleTag({ content: '.nav-hint, .sound-toggle, .depth-meter, .cursor, .cursor-spark, .core-nav, .core-toggle, .dig, .today-layer, .world-drill-meter { display: none !important; }' });
+  await page.addStyleTag({ content: '.cursor, .dig, .today-layer, .world-drill-meter, .site-progress { display: none !important; }' });
   // The borehole finishes drilling and the strata light up.
   await page.waitForTimeout(9000);
   await page.screenshot({ path: `public/media/og/${locale}.jpg`, type: 'jpeg', quality: 86, timeout: 180000 });

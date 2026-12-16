@@ -1,50 +1,34 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { KanjiMark } from '@/components/acts/KanjiMark';
 import { getTranslations } from 'next-intl/server';
 import { kanjiOf, type Act as ActDef } from '@/content/acts';
 import { compareMetrics } from '@/content/results';
 import type { ActCopy, Layer, Metric } from '@/content';
 import { MetricLink } from '@/components/evidence/MetricLink';
 import { RichText, type RichContext } from '@/components/layers/RichText';
-import { layerName, type LayerColorId } from '@/styles/tokens';
 import { ActStill } from './ActStill';
 import { layerAnchor, workPath } from './anchors';
 import { InkText } from './InkText';
 import { StaticHtml } from '@/lib/static-html';
 
-/** The small mono label over a headline: depth, kanji, colour name, period (STORYBOARD v2.1 §8.3, §8.8). */
-export async function ActEyebrow({ layer, index, locale }: { layer: Layer; index: number; locale: string }) {
-  const td = await getTranslations('depth');
-  const name = layerName[layer.id as LayerColorId];
-  return (
-    <p className="act-eyebrow" data-decode="">
-      <span className="act-eyebrow-depth">{td('label', { index })}</span>
-      <span className="act-eyebrow-mark" aria-hidden="true">
-        {kanjiOf(layer.id)}
-        <span className="act-eyebrow-colour">{locale === 'ja' ? name.ja : name.romaji}</span>
-      </span>
-      {layer.period ? <span className="act-eyebrow-period">{layer.period}</span> : null}
-    </p>
-  );
-}
-
 /**
  * The title card of an act (STORYBOARD v2.4 §12.1): which layer, its one-character mark, the project,
  * its period and one line about it (the role, where the PM gave one; otherwise the layer's lead) —
- * shown in the centre once the entry is over.
+ * shown in the centre once the entry is over. v2.6: the only place the mark appears; with the cinema
+ * on, the brush of light (§10-B) writes it here, stroke by stroke (strokes added by cinema-ui.ts).
  */
-export async function ActCard({ layer, index, ctx, role }: { layer: Layer; index: number; ctx: RichContext; role?: string }) {
+export async function ActCard({ layer, index, ctx, role, title }: { layer: Layer; index: number; ctx: RichContext; role?: string; title?: string }) {
   const td = await getTranslations('depth');
+  const kanji = kanjiOf(layer.id);
   return (
     <p className="act-card">
       <span className="act-card-top">
         <span className="act-card-depth">{td('label', { index })}</span>
         {layer.period ? <span className="act-card-period">{layer.period}</span> : null}
       </span>
-      <span className="act-card-kanji" aria-hidden="true">
-        {kanjiOf(layer.id)}
+      <span className="act-card-kanji" aria-hidden="true" data-kanji={kanji}>
+        <span className="kanji-glyph">{kanji}</span>
       </span>
-      <span className="act-card-title">{layer.title}</span>
+      <span className="act-card-title">{title ?? layer.title}</span>
       <span className="act-card-lead">
         <RichText text={role ?? layer.lead} ctx={ctx} compact />
       </span>
@@ -107,9 +91,9 @@ export function ActMetrics({ ids, ctx, className = '', captions }: { ids: readon
 }
 
 /**
- * One act of the cinematic home after the index (STORYBOARD v2.1 §3–§4): a tall section whose
+ * One act of the cinematic home after the index (STORYBOARD v2.6 §3–§4): a tall section whose
  * frame is pinned while its world plays (`html[data-cinema]`). The frame holds only the act's
- * kanji mark, its headline, its big numbers and the case-study link, plus the act's own controls
+ * title card, its headline, its big numbers and the case-study link, plus the act's own controls
  * (`children`). Everything is server-rendered HTML; the 3D world behind is aria-hidden.
  *
  * Without the cinema (no JS, reduced motion, static tier) the same content is stacked, with a still
@@ -126,6 +110,10 @@ export async function Act({
   captions,
   work = true,
   compare,
+  title,
+  minor,
+  outro,
+  cases,
 }: {
   act: ActDef;
   layer: Layer;
@@ -138,6 +126,14 @@ export async function Act({
   work?: boolean;
   /** §13.1: the result as a comparison; the act's other numbers follow it. */
   compare?: ReactNode;
+  /** The section's name on its title card, where it is not the layer's own (v2.6: 「経歴とスキル」). */
+  title?: string;
+  /** Smaller numbers under the big ones, each with its caption (v2.6: the career section). */
+  minor?: { ids: readonly string[]; captions?: Record<string, string> };
+  /** A last element of the result, before the links (v2.6: the three creeds). */
+  outro?: ReactNode;
+  /** More case-study links after the act's own. */
+  cases?: readonly { href: string; label: string }[];
 }) {
   const rest = compare ? copy.metrics.filter((id) => !compareMetrics(act.id).includes(id)) : copy.metrics;
   const t = await getTranslations('cinema');
@@ -155,10 +151,8 @@ export async function Act({
     >
       {/* Server-only HTML: one string for React, not a tree to describe again and hydrate (src/lib/static-html.tsx). */}
       <StaticHtml className="act-frame">
-        {act.kanji ? <KanjiMark kanji={act.kanji} /> : null}
-        {act.id !== 'next' ? <ActCard layer={layer} index={index} ctx={ctx} role={copy.role} /> : null}
+        {act.id !== 'next' ? <ActCard layer={layer} index={index} ctx={ctx} role={copy.role} title={title} /> : null}
         <div className="act-head">
-          <ActEyebrow layer={layer} index={index} locale={ctx.locale} />
           <h2 className="act-headline" id={`${anchor}-title`} tabIndex={-1} data-act-headline={act.id}>
             <InkText text={copy.headline} ctx={ctx} />
           </h2>
@@ -169,10 +163,21 @@ export async function Act({
           {compare}
           <ActMetrics ids={rest} ctx={ctx} captions={captions} className={compare ? 'act-metrics-minor' : ''} />
           {copy.then && !compare ? <ActMetrics ids={copy.then} ctx={ctx} className="act-metrics-then" /> : null}
-          {work ? (
-            <a className="act-case" href={workPath(ctx.locale, layer.id)}>
-              {t('readCase')} <span aria-hidden="true">→</span>
-            </a>
+          {minor ? <ActMetrics ids={minor.ids} ctx={ctx} captions={minor.captions} className="act-metrics-minor" /> : null}
+          {outro}
+          {work || cases ? (
+            <p className="act-cases">
+              {work ? (
+                <a className="act-case" href={workPath(ctx.locale, layer.id)}>
+                  {t('readCase')} <span aria-hidden="true">→</span>
+                </a>
+              ) : null}
+              {cases?.map((c) => (
+                <a key={c.href} className="act-case" href={c.href}>
+                  {c.label} <span aria-hidden="true">→</span>
+                </a>
+              ))}
+            </p>
           ) : null}
         </div>
       </StaticHtml>

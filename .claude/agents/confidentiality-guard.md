@@ -11,7 +11,7 @@ model: sonnet
 `src/`、`public/`、`docs/`（BRIEF.md は除く）、および直近のコミット差分。
 
 ## 検出するもの
-1. 許可リスト（CLAUDE.md §1-2、`src/content/links.ts`）以外の外部URL・ドメイン。pegasus-job.com が `NEXT_PUBLIC_ENABLE_PEGASUS_LINK` で制御されているか、本人のメールアドレスがHTMLに平文で出ていないかも確認
+1. 許可リスト（CLAUDE.md §1-2、`src/content/links.ts`）以外の外部URL・ドメイン。pegasus-job.com が `NEXT_PUBLIC_ENABLE_PEGASUS_LINK` で制御され、既定でオフのままか、本人のメールアドレスがHTMLに平文で出ていないかも確認。mtl-research.com（特許開示システム）はクライアントの許可を得て許可リストに入っている（オーナー承認 2026-12-16）。指摘しないが、リンクのそばに「クライアントの許可を得て掲載」の注記があるかは確認する
 2. IPアドレス、ホスト名、AWSアカウントID（12桁の数字）、ARN、インスタンスID（`i-` で始まる）、アクセスキー風の文字列
 3. 本人の公開用（sen.python.dev@gmail.com）以外のメールアドレス、電話番号、本人以外の個人名・企業名らしき固有名詞、名前・メール・GitHub・DEV以外の本人の個人情報
 4. AIトレーニングプラットフォームの名称やタスク内容を思わせる記述

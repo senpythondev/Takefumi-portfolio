@@ -13,7 +13,9 @@ import { EvidenceDialog } from '@/components/evidence/EvidenceDialog';
 import { METRIC_HINT_ID } from '@/components/evidence/ids';
 import { BlockView } from '@/components/layers/Blocks';
 import { RichText, type RichContext } from '@/components/layers/RichText';
-import { SiteFooter } from '@/components/layout/SiteChrome';
+import { SiteFooter, SiteHeader } from '@/components/layout/SiteChrome';
+import { socialMeta } from '@/lib/social';
+import { PatentLive } from '@/components/acts/PatentLive';
 import { layer as layerColor, layerName, type LayerColorId } from '@/styles/tokens';
 
 /**
@@ -39,13 +41,15 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/work/[id
   const content = getContent(locale);
   const metrics = metricMap(content);
   const lead = layer.lead.replace(/\{\{([a-z0-9-]+)\}\}/g, (_, m: string) => metrics.get(m)?.display ?? '');
+  const title = `${layer.title} — ${content.person.name}`;
   return {
-    title: `${layer.title} — ${content.person.name}`,
+    title,
     description: lead,
     alternates: {
       canonical: workPath(locale, id),
       languages: Object.fromEntries(routing.locales.map((l) => [l, workPath(l, id)])),
     },
+    ...(await socialMeta(locale, { url: workPath(locale, id), title, description: lead })),
   };
 }
 
@@ -58,7 +62,6 @@ export default async function WorkPage({ params }: PageProps<'/[locale]/work/[id
 
   const content = getContent(locale);
   const tc = await getTranslations('confidence');
-  const tn = await getTranslations('nav');
   const td = await getTranslations('depth');
   const te = await getTranslations('evidence');
   const t = await getTranslations('cinema');
@@ -78,19 +81,7 @@ export default async function WorkPage({ params }: PageProps<'/[locale]/work/[id
 
   return (
     <>
-      <header className="site-header">
-        <a className="skip-link" href="#main">
-          {tn('skip')}
-        </a>
-        <a className="site-brand" href={`/${locale}`}>
-          {content.person.name}
-        </a>
-        <nav className="site-actions" aria-label={content.person.name}>
-          <a className="action-lang" href={workPath(other, layer.id)} hrefLang={other} lang={other}>
-            {tn('switchLanguage')}
-          </a>
-        </nav>
-      </header>
+      <SiteHeader locale={locale} person={content.person} langHref={{ href: workPath(other, layer.id), locale: other }} />
       <main id="main" tabIndex={-1} className="work-page">
         <article className="work" aria-labelledby="work-title" data-layer={layer.id} style={{ '--layer': layerColor[layer.id as LayerColorId] } as CSSProperties}>
           <header className="work-header">
@@ -115,6 +106,7 @@ export default async function WorkPage({ params }: PageProps<'/[locale]/work/[id
             <p className="work-lead">
               <RichText text={layer.lead} ctx={ctx} />
             </p>
+            {layer.id === 'patent' ? <PatentLive /> : null}
           </header>
           <div className="work-body">
             {layer.blocks.map((block, i) => (
@@ -143,7 +135,7 @@ export default async function WorkPage({ params }: PageProps<'/[locale]/work/[id
           </span>
         </nav>
       </main>
-      <SiteFooter />
+      <SiteFooter locale={locale} />
       <span id={METRIC_HINT_ID} hidden>
         {te('open')}
       </span>

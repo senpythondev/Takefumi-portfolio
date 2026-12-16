@@ -11,7 +11,8 @@
 import { WALL_HORIZON } from '../materials/wall';
 import { easeInOutCubic, easeInOutSine, mix, seg } from './motion';
 
-export const BANDS = 11;
+/** The bands of the home's core (v2.6: nine — the deep layers' band is the career section). */
+export const BANDS = 9;
 /** Core proportions (PM_REVIEW_08 §1: diameter : length ≈ 1 : 6). One band is 1 unit long. */
 export const CORE_RADIUS = BANDS / 12;
 /** The camera of the core shots: the core is framed in a plane HUB_Z in front of it. */

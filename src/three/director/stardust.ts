@@ -114,8 +114,9 @@ export function createStardust(count: number) {
      * (the grains slide past by depth, as if the camera sank through them).
      */
     frame(time: number, dt: number, aspect: number, px: number, py: number, on: number, vx: number, vy: number, drift: number, amount: number, dpr: number, height: number, pull: number, share: number) {
-      // The tuning's amount: only the first grains are drawn (the rest stay at home, unseen).
-      geometry.setDrawRange(0, Math.max(0, Math.min(count, Math.round(count * share))));
+      // The tier's and the tuning's amount: only the first grains are drawn and simulated.
+      const drawn = Math.max(0, Math.min(count, Math.round(count * share)));
+      geometry.setDrawRange(0, drawn);
       const PULL = pull;
       const SWIRL = pull * SWIRL_RATIO;
       const u = material.uniforms;
@@ -136,7 +137,7 @@ export function createStardust(count: number) {
       let still = true;
       pulled = 0;
       maxOff = 0;
-      for (let i = 0; i < count; i += 1) {
+      for (let i = 0; i < drawn; i += 1) {
         const d = depth[i] as number;
         // Home: a slow drift of its own, and the slide of the story (wrapped with a margin, so no grain pops).
         const hx = (((home[i * 2] as number) + 0.012 * Math.sin(time * 0.11 + i) * d) * 1.1 - 0.05);

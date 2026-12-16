@@ -16,6 +16,8 @@ export const LINKS = {
   clientSite: 'https://pegasus-job.com',
   /** Source of the kanji stroke-order data (CC BY-SA 3.0): the credit in the footer links here (PM, STORYBOARD v2.4). */
   kanjivg: 'https://kanjivg.tagaini.net/',
+  /** The patent-disclosure system, live. Linked with the client's permission (owner's approval, 2026-12-16). */
+  patentSystem: 'https://mtl-research.com',
 } as const;
 
 export type LinkKeyName = keyof typeof LINKS;

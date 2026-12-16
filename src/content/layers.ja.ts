@@ -535,6 +535,8 @@ export const contentJa = {
     },
   ],
   cinema: {
+    // v2.6: the deep layers, the catch-up and the bedrock as one section on the home.
+    careerTitle: '経歴とスキル',
     // STORYBOARD act 1. "一本" is written in kanji: it is not a counted fact (every digit goes through a Metric).
     coreHeadline: '{{career-years}}分の地層を、一本のコアに。',
     indexGuide: '帯を選ぶか、そのまま掘り進む',
@@ -617,9 +619,8 @@ export const contentJa = {
         ],
         labels: { doc: '開示書類', sign: 'NDAの電子署名', sms: 'SMSの本人確認', corp: '法人番号の照合', pdf: '透かし入りPDF', users: '登録者 {{patent-capacity}}' },
       },
-      deep: { headline: '業界を渡り、経験を積む。', metrics: ['deep-count'] },
-      catchup: { headline: '初めての地層でも、速く掘る。', metrics: ['genten-days', 'php-duration', 'auction-duration', 'patent-duration'] },
-      bedrock: { headline: '掘る前に、信条がある。', metrics: [] },
+      // v2.6: 「経歴とスキル」 — the eight projects, then the catch-up durations and the three creeds.
+      deep: { headline: '業界を渡り、経験を積む。', metrics: ['deep-count'], also: ['genten-days', 'php-duration', 'auction-duration', 'patent-duration'] },
       next: { headline: 'まだ掘っていない地層がある。次は、あなたの案件だ。', metrics: [] },
     },
   },

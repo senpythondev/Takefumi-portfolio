@@ -39,7 +39,8 @@ for (const locale of ['ja', 'en'] as const) {
       expect(res?.status(), id).toBe(200);
       await expect(page.locator('h1#work-title')).toBeVisible();
       expect(await page.locator('.work-body > *').count(), `${id} has its long text`).toBeGreaterThan(0);
-      await expect(page.locator('.work-back')).toHaveAttribute('href', `/${locale}#layer-${id}`);
+      // Catch-up is told in 「経歴とスキル」 (the deep section) on the home since v2.6.
+      await expect(page.locator('.work-back')).toHaveAttribute('href', `/${locale}#layer-${id === 'catchup' ? 'deep' : id}`);
       await collect();
     }
     await expect(page.locator('.genten-eval table').first()).toHaveCount(0); // on the Genten page only
@@ -71,9 +72,10 @@ test('the home keeps only the acts: no long panels, small DOM', async ({ page },
   await page.goto('/ja?quality=static');
   await expect(page.locator('.layer-body, .layer-header')).toHaveCount(0);
   for (const act of await page.locator('section.act-world').all()) {
-    const metrics = await act.locator('.act-metrics:not(.act-metrics-then) .act-metric').count();
+    // The big numbers (the career section's small row of four durations is not counted).
+    const metrics = await act.locator('.act-metrics:not(.act-metrics-then, .act-metrics-minor) .act-metric').count();
     const id = await act.getAttribute('data-act');
-    expect(metrics, `${id}: at most 3 big numbers (catch-up: 4, one at a time)`).toBeLessThanOrEqual(id === 'catchup' ? 4 : 3);
+    expect(metrics, `${id}: at most 3 big numbers`).toBeLessThanOrEqual(3);
     for (const m of await act.locator('.act-metric .metric').all()) await expect(m.locator('.metric-symbol')).toHaveCount(1);
   }
   expect(await page.evaluate(() => document.getElementsByTagName('*').length)).toBeLessThan(2000);
@@ -86,11 +88,12 @@ test('§8.2: vertical Mincho headlines on the Japanese desktop; horizontal on ph
   expect(await mode()).toBe(testInfo.project.name === 'mobile' ? 'horizontal-tb' : 'vertical-rl');
   await page.goto('/en?quality=static');
   expect(await mode()).toBe('horizontal-tb');
-  // Every act carries its one-character mark (§8.3), with its strokes in writing order (§10-B)
-  // and the credit the stroke data's licence asks for.
-  expect(await page.locator('.act-kanji').count()).toBe(11);
+  // Every title card carries its one-character mark (v2.6: on the card only; the large faint mark
+  // behind each act is gone), with the credit the stroke data's licence asks for.
+  await expect(page.locator('.act-kanji')).toHaveCount(0);
+  expect(await page.locator('.act-card-kanji').count()).toBe(7);
   // (v2.5: the strokes are only drawn by the cinema, which adds them on the client — see the 3D tests.)
-  expect(await page.locator('.act-kanji .kanji-glyph').count()).toBe(11);
+  expect(await page.locator('.act-card-kanji .kanji-glyph').count()).toBe(7);
   expect(await page.locator('.kanji-strokes').count()).toBe(0);
   await expect(page.locator('.site-footer')).toContainText('KanjiVG');
 });
@@ -115,9 +118,10 @@ test('v2.4 §12–§13: title cards, four beats, comparisons and the results led
     const squash = (text: string) => text.replace(/[\s✓≈↺]/g, '');
     await page.goto(`/${locale}${javaScriptEnabled ? '?quality=static' : ''}`);
     // §12.1: every section says which project it is.
-    for (const layer of content.layers.filter((l) => !['surface', 'next'].includes(l.id))) {
+    // The home's sections (v2.6: catch-up and bedrock are part of 「経歴とスキル」, the deep section).
+    for (const layer of content.layers.filter((l) => !['surface', 'next', 'catchup', 'bedrock'].includes(l.id))) {
       const card = page.locator(`section[data-act="${layer.id}"] .act-card`);
-      await expect(card.locator('.act-card-title')).toHaveText(layer.title);
+      await expect(card.locator('.act-card-title')).toHaveText(layer.id === 'deep' ? content.cinema.careerTitle : layer.title);
       await expect(card).toBeVisible();
     }
     // §12.2: the PM's four sentences, every number a Metric link with its evidence.
@@ -149,8 +153,8 @@ test('v2.4 §12–§13: title cards, four beats, comparisons and the results led
     // The KanjiVG credit is a link (allow-listed in src/content/links.ts).
     await expect(page.locator('.site-footer a', { hasText: 'KanjiVG' })).toHaveAttribute('href', /kanjivg/);
     // Every number of every act is a link to its evidence, in the HTML as served.
-    for (const [id, act] of Object.entries(content.cinema.acts) as [string, { metrics: string[]; then?: string[] }][]) {
-      for (const m of [...act.metrics, ...(act.then ?? [])]) expect(await page.locator(`section[data-act="${id}"] a.metric[data-metric="${m}"]`).count(), `${locale} ${id} ${m}`).toBeGreaterThan(0);
+    for (const [id, act] of Object.entries(content.cinema.acts) as [string, { metrics: string[]; then?: string[]; also?: string[] }][]) {
+      for (const m of [...act.metrics, ...(act.then ?? []), ...(act.also ?? [])]) expect(await page.locator(`section[data-act="${id}"] a.metric[data-metric="${m}"]`).count(), `${locale} ${id} ${m}`).toBeGreaterThan(0);
     }
     // The 3D-only markup is not in the served page.
     await expect(page.locator('.act-labels, .kanji-strokes, [data-nav-hint]')).toHaveCount(0);
@@ -165,10 +169,9 @@ test.describe('with the 3D', () => {
     await startStage(page);
     type Dust = { count: number; pulled: number; maxOff: number };
     const dust = () => page.evaluate(() => (window as unknown as { __world: { stardust?: Dust } }).__world.stardust ?? { count: 0, pulled: 0, maxOff: 0 });
-    await expect.poll(async () => (await dust()).count, { timeout: 60_000 }).toBeGreaterThanOrEqual(75);
+    // v2.6: 70 grains at the low tier on a desktop (fewer, owner 2026-12-16).
+    await expect.poll(async () => (await dust()).count, { timeout: 60_000 }).toBeGreaterThanOrEqual(70);
     expect((await dust()).maxOff).toBeLessThan(0.002);
-    // The hint of the first screen is there until the first scroll.
-    await expect(page.locator('[data-nav-hint]')).toBeVisible();
     const { width, height } = page.viewportSize() as { width: number; height: number };
     await page.mouse.move(width * 0.3, height * 0.5);
     await page.mouse.move(width * 0.55, height * 0.45, { steps: 8 });
@@ -185,7 +188,7 @@ test.describe('with the 3D', () => {
     await expect.poll(async () => (await dust()).maxOff, { timeout: 15_000 }).toBeLessThan(0.002);
   });
 
-  test('§12–§13 (v2.5): by scroll position — the title card, each beat, the result held over a stretch of scroll, then recorded', async ({ page }) => {
+  test('§12–§13 (v2.5): by scroll position — the title card, each beat, the result held over a stretch of scroll', async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto('/ja?quality=low&dpr=0.4&debug=1');
     await startStage(page);
@@ -221,10 +224,7 @@ test.describe('with the 3D', () => {
     const partly = Number(await section.evaluate((el) => getComputedStyle(el).getPropertyValue('--reveal')));
     expect(partly).toBeGreaterThan(0);
     expect(partly).toBeLessThan(1);
-    // §13.3: leaving the act records its result on the navigator's band.
-    await go(0.93);
-    await expect(page.locator('[data-nav-band="auction"]')).toHaveAttribute('data-recorded', '', { timeout: 30_000 });
-    await expect(page.locator('[data-nav-band="auction"] .core-result')).toContainText(contentJa.metrics.find((m) => m.id === 'auction-errors')?.display ?? '—');
+    // (v2.6: the navigator and the record it kept are gone; the results ledger in the finale stays.)
   });
 
 
@@ -241,16 +241,9 @@ test.describe('with the 3D', () => {
     const cursor = page.locator('.cursor');
     await expect(cursor).toHaveCount(1);
     await expect(cursor).not.toHaveAttribute('data-hidden', '');
-    // §11.2: moving fast leaves a short tail of light; pressing closes the ring.
-    await expect
-      .poll(
-        async () => {
-          for (let i = 0; i < 12; i += 1) await page.mouse.move(200 + ((i * 97) % 900), 300 + ((i * 53) % 300));
-          return page.locator('.cursor-spark').evaluateAll((els) => els.filter((el) => el.getAnimations().length > 0).length);
-        },
-        { timeout: 30_000 },
-      )
-      .toBeGreaterThan(0);
+    // v2.6: the ring only — moving fast leaves no tail.
+    for (let i = 0; i < 12; i += 1) await page.mouse.move(200 + ((i * 97) % 900), 300 + ((i * 53) % 300));
+    await expect(page.locator('.cursor-spark')).toHaveCount(0);
     await page.keyboard.press('Tab');
     await expect(cursor).toHaveAttribute('data-hidden', '');
   });
@@ -260,8 +253,8 @@ test.describe('with the 3D', () => {
     await page.goto('/ja?quality=low&dpr=0.4&debug=1');
     await startStage(page);
     const surface = () => page.evaluate(() => (window as unknown as { __world: { acts?: { surface: number } } }).__world.acts?.surface ?? 0);
-    // The brush of light: the strokes of every mark, in writing order, added by the cinema (§10-B).
-    await expect(page.locator('.act-kanji svg.kanji-strokes')).toHaveCount(11);
+    // The brush of light: the strokes of every title card's mark, in writing order, added by the cinema (§10-B).
+    await expect(page.locator('.act-card-kanji svg.kanji-strokes')).toHaveCount(7);
     await expect(page.locator('section[data-act="genten"] .kanji-strokes path')).toHaveCount(12);
     await scrollToAct(page, 'surface', 0.25);
     await expect.poll(surface, { timeout: 30_000 }).toBeGreaterThan(0.2);
@@ -403,9 +396,8 @@ test.describe('with the 3D', () => {
     await expect(page.locator('.drill-hole')).toHaveCount(0);
   });
 
-  test('§10-H: sound is off by default and its code is fetched only when it is switched on', async ({ page }) => {
+  test('v2.6: no sound — no switch, no audio code, no AudioContext', async ({ page }) => {
     test.setTimeout(120_000);
-    const scripts: string[] = [];
     await page.addInitScript(() => {
       const w = window as unknown as { __audio: number; AudioContext: typeof AudioContext };
       w.__audio = 0;
@@ -419,17 +411,10 @@ test.describe('with the 3D', () => {
     });
     await page.goto('/ja?quality=low&dpr=0.4');
     await startStage(page);
-    const toggle = page.locator('[data-sound-toggle]');
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await page.waitForTimeout(3000);
+    await expect(page.locator('[data-sound-toggle]')).toHaveCount(0);
+    await page.mouse.click(400, 400);
+    await page.waitForTimeout(2000);
     expect(await page.evaluate(() => (window as unknown as { __audio: number }).__audio)).toBe(0);
-    page.on('request', (r) => r.resourceType() === 'script' && scripts.push(r.url()));
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __audio: number }).__audio)).toBe(1);
-    expect(scripts.length).toBeGreaterThan(0); // fetched now, not before
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   });
 });
 

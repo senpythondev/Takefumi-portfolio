@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { ALLOWED_URLS, EMAIL_PARTS, LINKS } from '../../src/content/links.ts';
 
 const LOCALES = ['ja', 'en'] as const;
-const LAYER_IDS = ['surface', 'current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'catchup', 'bedrock', 'next'];
+// STORYBOARD v2.6: catch-up and bedrock are part of 「経歴とスキル」 (the deep section) on the home.
+const LAYER_IDS = ['surface', 'current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'next'];
 const ADDRESS = `${EMAIL_PARTS.user}@${EMAIL_PARTS.domain}`;
 
 function collectConsoleErrors(page: Page): string[] {

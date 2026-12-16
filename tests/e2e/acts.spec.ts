@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectStageOff, STAGE_LIVE_TIMEOUT } from './stage-helpers';
 
 /**
- * The cinematic home (docs/STORYBOARD.md v2.1): acts 0–7, the split core as the index, a world
- * for every section.
+ * The cinematic home (docs/STORYBOARD.md v2.6): the hero, the split core as the index, a world for
+ * every section (six projects, then 「経歴とスキル」), the finale.
  *
  * Forced to the `low` tier at reduced resolution: test machines render WebGL in software (see
  * stage.spec.ts). These tests check the mechanics — the story position, the worlds being there,
@@ -13,7 +13,7 @@ import { expectStageOff, STAGE_LIVE_TIMEOUT } from './stage-helpers';
 type World = { act?: string; p?: number; phase?: string; inWorld?: boolean; worlds?: string[]; hub?: boolean; bands?: ([number, number] | null)[]; acts?: { surface: number; explode: number } };
 const world = (page: Page) => page.evaluate(() => (window as unknown as { __world: World }).__world);
 const LOW = '/ja?quality=low&dpr=0.4&debug=1';
-const WORLD_ACTS = ['current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'catchup', 'bedrock', 'next'];
+const WORLD_ACTS = ['current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'next'];
 
 /** Scroll to a point of an act's pinned range (0 = its first frame, 1 = its last). */
 const scrollToAct = (page: Page, act: string, at: number) =>
@@ -99,8 +99,8 @@ test.describe('cinematic acts', () => {
         .toBe(true);
       const section = page.locator(`section[data-act="${id}"]`);
       await expect(section).toHaveAttribute('data-on', '');
-      // Only the act's neighbours stay mounted (CLAUDE.md §3).
-      expect(((await world(page)).worlds ?? []).length).toBeLessThanOrEqual(3);
+      // Only the current act's world is mounted (CLAUDE.md §3, owner 2026-12-16).
+      expect((await world(page)).worlds ?? []).toEqual([id]);
     }
     // The finale's drawer: the empty band opens as its content rises.
     await page.locator('#finale-drawer').scrollIntoViewIfNeeded();
@@ -114,7 +114,7 @@ test.describe('cinematic acts', () => {
     await scrollToAct(page, 'explode', 0.7);
     await expect.poll(async () => (await world(page)).hub, { timeout: 30_000 }).toBe(true);
     const links = page.locator('.band-labels a');
-    await expect(links).toHaveCount(11);
+    await expect(links).toHaveCount(9);
     const auction = page.locator('.band-labels a[data-band-link="auction"]');
     await auction.focus();
     await expect(page.locator('.band-labels li[data-layer="auction"]')).toHaveAttribute('data-hover', '', { timeout: 15_000 });
@@ -173,10 +173,10 @@ test('reduced motion / static: the same story, stacked, with stills and no pinni
   for (const id of WORLD_ACTS) {
     const section = page.locator(`section[data-act="${id}"]`);
     await expect(section.locator('.act-headline')).toBeVisible();
-    if (id !== 'next' && id !== 'bedrock') await expect(section.locator('.act-case')).toBeVisible();
+    if (id !== 'next') await expect(section.locator('.act-case').first()).toBeVisible();
   }
   await expect(page.locator('#act-core-title')).toBeVisible();
-  await expect(page.locator('.band-labels a')).toHaveCount(11);
+  await expect(page.locator('.band-labels a')).toHaveCount(9);
   await expect(page.locator('.band-labels a').first()).toBeVisible();
   // Not pinned: the surface section is only as tall as its content.
   const tall = await page.locator('section[data-act="surface"]').evaluate((el) => el.getBoundingClientRect().height / window.innerHeight);

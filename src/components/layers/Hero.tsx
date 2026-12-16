@@ -1,6 +1,5 @@
 import { StaticHtml } from '@/lib/static-html';
 import { getTranslations } from 'next-intl/server';
-import { KanjiMark } from '@/components/acts/KanjiMark';
 import type { CSSProperties } from 'react';
 import { ActStill } from '@/components/acts/ActStill';
 import { InkText } from '@/components/acts/InkText';
@@ -9,6 +8,7 @@ import type { Layer, SiteContent } from '@/content';
 import { ACTS } from '@/content/acts';
 import { phrases } from '@/components/text/Phrase';
 import { BlockView } from './Blocks';
+import { ProLinks } from '@/components/layout/ProLinks';
 import { RichText, type RichContext } from './RichText';
 
 /**
@@ -18,9 +18,9 @@ import { RichText, type RichContext } from './RichText';
  *   one block with the name and the chips.
  * - With the cinema on (`html[data-cinema]`) the section is tall. The hero text scrolls away in the
  *   normal flow (it may be taller than a phone screen, so it is never pinned) and fades as it goes
- *   (`--hero-fade`); behind it the core is pulled out of the borehole. The act frame is pinned and
- *   holds the kanji mark 掘 and the act headline, which appears like ink once the core lies still
- *   (`data-lit`, STORYBOARD v2.1 §8.2). The director drives both (src/three/director).
+ *   (`--hero-fade`); behind it the core is pulled out of the borehole and, straight after, splits into
+ *   the index (v2.6: one passage). The act frame is pinned and holds the act headline, which appears
+ *   like ink once the core lies still (`data-lit`, STORYBOARD v2.1 §8.2). The director drives both.
  * - Without it (no JS, reduced motion, static tier) the same story is stacked: hero, act headline,
  *   a still of the core.
  */
@@ -65,6 +65,8 @@ export async function Hero({ layer, person, ctx, nextAnchor, coreHeadline }: { l
           {firstView.map((block, i) => (
             <BlockView key={i} block={block} ctx={ctx} id={`${anchor}-b${i}`} />
           ))}
+          {/* Right under the availability badge: the three professional links (owner, 2026-12-16). */}
+          <ProLinks variant="hero" />
         </div>
         <p className="dig">
           <a href={`#${nextAnchor}`}>
@@ -73,7 +75,6 @@ export async function Hero({ layer, person, ctx, nextAnchor, coreHeadline }: { l
         </p>
       </StaticHtml>
       <StaticHtml className="act-frame">
-        {act.kanji ? <KanjiMark kanji={act.kanji} /> : null}
         <div className="act-head">
           <h2 className="act-headline" id="act-core-title" tabIndex={-1} data-act-headline="surface">
             <InkText text={coreHeadline} ctx={ctx} />

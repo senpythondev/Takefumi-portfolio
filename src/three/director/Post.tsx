@@ -1,48 +1,36 @@
 /**
- * Post-processing for the cinematic home (STORYBOARD §3-4; Active Theory and Blendr references):
- * - high: depth of field (the wall falls out of focus behind the core), bloom, film grain,
- *   vignette, a brief chromatic aberration (and more grain) as a world is entered or left;
- * - medium: bloom at half resolution, grain, vignette — no depth of field.
- * Its own lazy chunk, loaded after the first frames; the low tier never loads it.
- * Tone mapping happens here (ACES), once, at the end.
+ * Post-processing for the cinematic home (STORYBOARD v2.6 §3-4; owner, 2026-12-16): high tier only.
+ *
+ * One light bloom at half resolution, merged by the post-processing library with the grain and the
+ * tone mapping into a single full-screen pass. No depth of field, no chromatic aberration, no grain
+ * pulse (they cost several full-screen passes and were removed). The vignette is CSS on every tier
+ * (`body::before` in globals.css), so the tiers without post-processing keep the same frame.
+ *
+ * Its own lazy chunk, loaded after the first frames, and only for a stage that started on high.
+ * Below high it stays mounted but disabled (`enabled`): stepping back up compiles nothing, and the
+ * director renders the scene directly meanwhile.
  */
 import { useFrame } from '@react-three/fiber';
-import { Bloom, ChromaticAberration, DepthOfField, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { BlendFunction, ToneMappingMode, type BloomEffect, type ChromaticAberrationEffect, type DepthOfFieldEffect, type NoiseEffect } from 'postprocessing';
-import { useEffect, useMemo, useRef } from 'react';
-import { Vector2 } from 'three';
+import { Bloom, EffectComposer, Noise, ToneMapping } from '@react-three/postprocessing';
+import { BlendFunction, ToneMappingMode, type BloomEffect } from 'postprocessing';
+import { useEffect, useRef } from 'react';
+import { diag } from '@/lib/diag';
 import { postLive } from './post-live';
 
-export default function Post({ quality, onReady }: { quality: 'high' | 'medium'; onReady: () => void }) {
-  const dof = useRef<DepthOfFieldEffect>(null);
-  const aberration = useRef<ChromaticAberrationEffect>(null);
-  const noise = useRef<NoiseEffect>(null);
+export default function Post({ enabled, onReady }: { enabled: boolean; onReady: (ready: true) => void }) {
   const bloom = useRef<BloomEffect>(null);
-  const offset = useMemo(() => new Vector2(0, 0), []);
   useEffect(() => {
-    onReady();
+    diag.event('post', { type: 'mounted' });
+    onReady(true);
   }, [onReady]);
   useFrame(() => {
-    const d = dof.current;
-    if (d) {
-      d.cocMaterial.worldFocusDistance = postLive.focus;
-      d.cocMaterial.worldFocusRange = 2.2;
-      d.bokehScale = 4.5 * postLive.dof;
-    }
-    offset.set(0.0022 * postLive.aberration, 0.0012 * postLive.aberration);
-    // The film grain rises for a moment as a world is entered or left.
-    if (noise.current) noise.current.blendMode.opacity.value = 0.32 + 0.3 * postLive.grain;
-    if (bloom.current) bloom.current.intensity = (quality === 'high' ? 0.95 : 0.8) * postLive.bloom;
+    if (bloom.current) bloom.current.intensity = 0.9 * postLive.bloom;
   }, 0);
 
-  const high = quality === 'high';
   return (
-    <EffectComposer multisampling={0} renderPriority={1}>
-      {high ? <DepthOfField ref={dof} worldFocusDistance={10} worldFocusRange={2.2} bokehScale={0} /> : <></>}
-      <Bloom ref={bloom} mipmapBlur intensity={high ? 0.95 : 0.8} luminanceThreshold={0.55} luminanceSmoothing={0.3} resolutionScale={high ? 1 : 0.5} />
-      {high ? <ChromaticAberration ref={aberration} offset={offset} radialModulation={false} modulationOffset={0} /> : <></>}
-      <Noise ref={noise} premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.32} />
-      <Vignette offset={0.28} darkness={0.62} />
+    <EffectComposer enabled={enabled} multisampling={0} renderPriority={1}>
+      <Bloom ref={bloom} mipmapBlur intensity={0.9} luminanceThreshold={0.55} luminanceSmoothing={0.3} resolutionScale={0.5} />
+      <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.28} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   );

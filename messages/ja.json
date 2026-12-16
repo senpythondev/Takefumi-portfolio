@@ -8,10 +8,10 @@
   "nav": {
     "skip": "本文へ移動",
     "summary": "30秒で見る",
+    "summaryShort": "30秒",
     "switchLanguage": "English",
     "layers": "地層の一覧",
-    "dig": "掘る",
-    "core": "ボーリングコア（地層へ移動）"
+    "dig": "掘る"
   },
   "depth": {
     "label": "{index, select, 0 {地表} 9 {岩盤} 10 {次の地層} other {第{index}層}}"
@@ -69,6 +69,19 @@
   "links": {
     "external": "（外部サイト）"
   },
+  "pro": {
+    "label": "連絡先とリンク",
+    "dev": "技術記事（DEV）",
+    "devShort": "DEV",
+    "devName": "DEV の技術記事",
+    "github": "GitHub",
+    "email": "メールで相談する",
+    "emailShort": "メール",
+    "contactTitle": "お仕事のご相談",
+    "contactLead": "技術記事やコードを見ていただき、メールでご連絡ください。",
+    "patentLive": "公開中のシステムを見る：",
+    "patentNote": "クライアントの許可を得て掲載"
+  },
   "footer": {
     "builtWith": "このサイトはHTMLだけでも全文が読めるように作っています。",
     "rights": "© 2026 Takefumi Ono",
@@ -76,6 +89,7 @@
     "kanjiCreditRest": "（© Ulrich Apel、CC BY-SA 3.0）"
   },
   "cinema": {
+    "stageNote": "軽量表示に切り替えました（再読み込みで元に戻ります）",
     "drilling": "掘削中",
     "readCase": "ケーススタディを読む",
     "enter": "入る",
@@ -134,8 +148,6 @@
     "viewerNote": "透かしとPDFは、このブラウザの中だけで作ります。名前はどこにも送信・保存しません。",
     "samplePageAlt": "架空の見本文書の{n}ページ目",
     "todayLayer": "今日の層 — あなたが訪れた今日も、地層になる",
-    "sound": "音",
-    "soundLabel": "音を鳴らす（既定はオフ）",
     "beats": "この案件の流れ",
     "beatNames": [
       "問題",
@@ -153,10 +165,7 @@
     "plan": "改善計画",
     "planOrder": "緊急度の高い順",
     "planStage": "第{n}段階",
-    "ledger": "掘り出した成果",
-    "recorded": "記録",
-    "hintScroll": "スクロールで掘り進む",
-    "hintBand": "帯を選んで飛ぶ"
+    "ledger": "掘り出した成果"
   },
   "notFound": {
     "title": "この深さには、何も埋まっていません",

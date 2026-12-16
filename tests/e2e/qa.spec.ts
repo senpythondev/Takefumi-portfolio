@@ -116,8 +116,8 @@ test('keyboard only, with the cinema: Tab reaches the index and every section, a
     if (info.footer) break;
   }
   expect(unseen, 'focus on something that cannot be seen').toEqual([]);
-  expect(bands, 'the index: one link per layer').toBe(11);
-  for (const id of ['surface', 'explode', 'current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'catchup', 'next']) expect([...reached], id).toContain(id);
+  expect(bands, 'the index: one link per band (STORYBOARD v2.6: nine)').toBe(9);
+  for (const id of ['surface', 'explode', 'current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'next']) expect([...reached], id).toContain(id);
 });
 
 test('security headers on every kind of response; the pages run inside the Content-Security-Policy', async ({ page, request }) => {

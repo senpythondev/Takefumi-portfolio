@@ -12,7 +12,7 @@ for (const locale of ['ja', 'en'] as const) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`/${locale}`);
-    await expect(page.locator('section[data-layer]')).toHaveCount(11);
+    await expect(page.locator('section[data-layer]')).toHaveCount(9); // STORYBOARD v2.6: nine layer sections
     await expect(page.locator('html')).toHaveAttribute('data-stage', /^(off|live)$/, { timeout: 90_000 });
     const width = page.viewportSize()?.width ?? 0;
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

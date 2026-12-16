@@ -52,6 +52,9 @@ export function startEffects(): Effects {
   };
   gsap.ticker.add(tick);
   gsap.ticker.lagSmoothing(0);
+  // A hidden tab draws nothing at all: the ticker sleeps (no timer fallback) and wakes when it returns.
+  const onVisibility = () => (document.hidden ? gsap.ticker.sleep() : gsap.ticker.wake());
+  document.addEventListener('visibilitychange', onVisibility);
 
   // Progress 0–1 per layer, read by the scenes every frame. No pinning: the sticky layout is CSS.
   const triggers = [...document.querySelectorAll<HTMLElement>('section[data-layer]')].map((section) => {
@@ -114,6 +117,7 @@ export function startEffects(): Effects {
     },
     destroy() {
       gsap.ticker.remove(tick);
+      document.removeEventListener('visibilitychange', onVisibility);
       resize.disconnect();
       for (const t of triggers) t.kill();
       lenis.destroy();

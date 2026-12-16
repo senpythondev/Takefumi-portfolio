@@ -10,11 +10,16 @@ for (const locale of ['ja', 'en'] as const) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`/${locale}`);
-    await expect(page.locator('section[data-layer]')).toHaveCount(11);
+    // The home's nine layer sections (STORYBOARD v2.6: surface, current, six projects, career, next).
+    await expect(page.locator('section[data-layer]')).toHaveCount(9);
     const width = page.viewportSize()?.width ?? 0;
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const metric = page.locator('a.metric[data-metric="auction-errors"]').first();
+    // While the 3D intro plays, the number can still be fading in: wait until it can take the click
+    // (it failed its first attempt twice on CI, 2026-12-16).
     await metric.scrollIntoViewIfNeeded();
+    await expect(metric).toBeVisible();
+    await metric.click({ trial: true });
     await metric.click();
     const dialog = page.locator('dialog#evidence-dialog');
     await expect(dialog.locator('.evidence-figure')).toBeVisible();

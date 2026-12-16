@@ -1,26 +1,26 @@
 import { expect, test } from '@playwright/test';
 import { startStage } from './stage-helpers';
 
-test.describe('boring core, depth meter, evidence extras, HUD', () => {
-  test('the core has one ring link per layer and fills rings as layers are passed', async ({ page }) => {
-    await page.goto('/ja');
-    const rings = page.locator('nav.core-nav a.core-ring');
-    await expect(rings).toHaveCount(11);
-    await expect(rings.first()).toHaveAttribute('aria-current', 'location');
-    // (A visitor's first action comes first: the stacked version lays out the sections below the screen then.)
-    await page.keyboard.press('Shift');
-    await page.locator('section[data-layer="auction"]').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await expect(page.locator('a.core-ring[href="#layer-auction"]')).toHaveAttribute('aria-current', 'location');
-    await expect(page.locator('a.core-ring[data-passed]')).toHaveCount(6);
-    await expect(page.locator('.depth-meter')).toContainText('ライブオークション');
+test.describe('header, progress bar, evidence extras, HUD', () => {
+  test('the thin progress bar under the header follows the scroll (cinema only)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'once is enough');
+    test.setTimeout(90_000);
+    await page.goto('/ja?quality=low&dpr=0.4');
+    await expect(page.locator('html')).toHaveAttribute('data-cinema', '');
+    const bar = page.locator('.site-progress-bar[data-progress]');
+    await expect(bar).toBeVisible({ timeout: 30_000 }).catch(() => undefined);
+    const scale = () => bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    await page.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2));
+    await expect.poll(scale, { timeout: 15_000 }).toBeGreaterThan(0.4);
+    await expect.poll(scale, { timeout: 15_000 }).toBeLessThan(0.6);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(scale, { timeout: 15_000 }).toBeLessThan(0.02);
   });
 
-  test('a ring can be used from the keyboard to jump to its layer', async ({ page }) => {
-    await page.goto('/en');
-    await page.locator('a.core-ring[href="#layer-genten"]').focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/#layer-genten$/);
-    await expect(page.locator('a.core-ring[href="#layer-genten"]')).toHaveAttribute('aria-current', 'location');
+  test('the stacked version has no progress bar and no navigator', async ({ page }) => {
+    await page.goto('/ja?quality=static');
+    await expect(page.locator('.site-progress')).toBeHidden();
+    await expect(page.locator('nav.core-nav, .depth-meter, [data-sound-toggle]')).toHaveCount(0);
   });
 
   test('Genten evidence shows a labelled chart, and the evidence link can be copied', async ({ page, context }, testInfo) => {
@@ -65,12 +65,28 @@ test.describe('boring core, depth meter, evidence extras, HUD', () => {
     await page.goto('/ja?debug=1');
     const hud = page.locator('.debug-hud');
     await expect(hud).toBeVisible();
-    await hud.locator('button').click();
+    await hud.locator('button.debug-hud-measure').click();
     const out = hud.locator('textarea');
     await expect(out).toBeVisible({ timeout: 15_000 });
     const json = JSON.parse(await out.inputValue()) as { fpsAvg: number; durationMs: number; device: { dpr: number } };
     expect(json.durationMs).toBe(10_000);
     expect(json.fpsAvg).toBeGreaterThan(0);
     expect(json.device.dpr).toBeGreaterThan(0);
+  });
+
+  test('?debug=1 「ログをコピー」 copies the diagnostic log with every part the owner asked for', async ({ page, context }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'once is enough');
+    test.setTimeout(120_000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/ja?quality=low&dpr=0.4&debug=1');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', 'live', { timeout: 90_000 });
+    const hud = page.locator('.debug-hud');
+    await hud.locator('button.debug-hud-log').click();
+    await expect(hud.locator('button.debug-hud-log')).toHaveText('ログをコピーしました');
+    const log = JSON.parse(await page.evaluate(() => navigator.clipboard.readText())) as Record<string, unknown>;
+    for (const key of ['quality', 'events', 'longFrames', 'fpsLast60s', 'jsHeapMB', 'renderer', 'worldsMounted', 'device', 'hud'])
+      expect(log, `log.${key}`).toHaveProperty(key);
+    // The renderer's memory (renderer.info) is there once the 3D runs.
+    expect(log.renderer).toMatchObject({ geometries: expect.any(Number), textures: expect.any(Number), programs: expect.any(Number) });
   });
 });

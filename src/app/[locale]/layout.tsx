@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getContent } from '@/content';
 import { routing } from '@/i18n/routing';
 import { siteUrl } from '@/lib/site';
+import { socialMeta } from '@/lib/social';
 import { base } from '@/styles/tokens';
 import { fontVariables } from '@/fonts/active';
 import '../globals.css';
@@ -28,8 +29,6 @@ export async function generateMetadata({ params }: LayoutProps<'/[locale]'>): Pr
   const description = t('description', { years });
   const title = t('title');
   const text = description.charAt(0).toUpperCase() + description.slice(1);
-  // Link previews (OGP / X): the image is a capture of the real hero (scripts/build-og.mjs).
-  const image = { url: `/media/og/${locale}.jpg`, width: 1200, height: 630, alt: t('ogAlt') };
   return {
     metadataBase: siteUrl(),
     title,
@@ -39,17 +38,7 @@ export async function generateMetadata({ params }: LayoutProps<'/[locale]'>): Pr
       canonical: `/${locale}`,
       languages: { ...Object.fromEntries(routing.locales.map((l) => [l, `/${l}`])), 'x-default': `/${routing.defaultLocale}` },
     },
-    openGraph: {
-      type: 'website',
-      siteName: t('siteName'),
-      title,
-      description: text,
-      url: `/${locale}`,
-      locale: locale === 'ja' ? 'ja_JP' : 'en_US',
-      alternateLocale: locale === 'ja' ? ['en_US'] : ['ja_JP'],
-      images: [image],
-    },
-    twitter: { card: 'summary_large_image', title, description: text, images: [image] },
+    ...(await socialMeta(locale, { url: `/${locale}`, title, description: text })),
   };
 }
 

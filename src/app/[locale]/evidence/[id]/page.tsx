@@ -9,7 +9,8 @@ import { evidenceHtml, getEvidenceLabels } from '@/components/evidence/evidence-
 import { evidencePath, EVIDENCE_TITLE_ID } from '@/components/evidence/ids';
 import { layerAnchor, workPath } from '@/components/acts/anchors';
 import { isWorkId } from '@/content/acts';
-import { SiteFooter } from '@/components/layout/SiteChrome';
+import { SiteFooter, SiteHeader } from '@/components/layout/SiteChrome';
+import { socialMeta } from '@/lib/social';
 import { evidenceParams } from './params';
 
 /**
@@ -29,13 +30,16 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/evidence
   const metric = content.metrics.find((m) => m.id === id);
   if (!metric) return {};
   const t = await getTranslations({ locale, namespace: 'evidence' });
+  const title = `${t('pageTitle', { label: metric.label })} — ${content.person.name}`;
+  const description = metric.evidence.statement;
   return {
-    title: `${t('pageTitle', { label: metric.label })} — ${content.person.name}`,
-    description: metric.evidence.statement,
+    title,
+    description,
     alternates: {
       canonical: evidencePath(locale, id),
       languages: Object.fromEntries(routing.locales.map((l) => [l, evidencePath(l, id)])),
     },
+    ...(await socialMeta(locale, { url: evidencePath(locale, id), title, description })),
   };
 }
 
@@ -51,24 +55,11 @@ export default async function EvidencePage({ params }: PageProps<'/[locale]/evid
   const html = evidenceHtml(metric, { labels: await getEvidenceLabels(locale), chart, heading: 'h1', titleId: EVIDENCE_TITLE_ID });
   const layer = metricLayers(content).get(id);
   const t = await getTranslations('evidence');
-  const tn = await getTranslations('nav');
   const other = routing.locales.find((l) => l !== locale) ?? routing.defaultLocale;
 
   return (
     <>
-      <header className="site-header">
-        <a className="skip-link" href="#main">
-          {tn('skip')}
-        </a>
-        <a className="site-brand" href={`/${locale}`}>
-          {content.person.name}
-        </a>
-        <nav className="site-actions" aria-label={content.person.name}>
-          <a className="action-lang" href={evidencePath(other, id)} hrefLang={other} lang={other}>
-            {tn('switchLanguage')}
-          </a>
-        </nav>
-      </header>
+      <SiteHeader locale={locale} person={content.person} langHref={{ href: evidencePath(other, id), locale: other }} />
       <main id="main" tabIndex={-1} className="evidence-page">
         <article className="evidence-panel" aria-labelledby={EVIDENCE_TITLE_ID} dangerouslySetInnerHTML={{ __html: html }} />
         <p className="evidence-back">
@@ -76,7 +67,7 @@ export default async function EvidencePage({ params }: PageProps<'/[locale]/evid
           <a href={layer && isWorkId(layer) ? workPath(locale, layer) : layer ? `/${locale}#${layerAnchor(layer)}` : `/${locale}`}>{t('back')}</a>
         </p>
       </main>
-      <SiteFooter />
+      <SiteFooter locale={locale} />
     </>
   );
 }

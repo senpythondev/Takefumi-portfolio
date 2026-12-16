@@ -11,7 +11,7 @@ import { Color, Group, Quaternion, Vector3, type Matrix4 } from 'three';
 import { kintsugi } from '@/styles/tokens';
 
 // The core's proportions (src/three/director/shots.ts), repeated here so this chunk stays apart.
-const BANDS = 11;
+const BANDS = 9;
 const CORE_RADIUS = BANDS / 12;
 import { disposeGroup, geometry, glowLines, glowMesh, mix, motes, seg, setPose, type Pose, type World, type WorldContext, type WorldInput } from '../kit';
 

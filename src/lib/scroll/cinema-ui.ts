@@ -1,9 +1,9 @@
 /**
- * The HTML side of the cinematic home (docs/STORYBOARD.md v2.1 §1, §3, §8.6–8.7). Loaded with the
+ * The HTML side of the cinematic home (docs/STORYBOARD.md v2.6 §1, §3, §8.6–8.7). Loaded with the
  * effects bundle, only when the 3D runs (never for reduced motion or the static tier, where every
  * link is a plain anchor and every number is simply shown).
  *
- * - Flights: a link to an act (the index, the navigator, the header's summary) jumps to the act's
+ * - Flights: a link to an act (the index, the header's summary) jumps to the act's
  *   first frame — the same hub framing the index is in — and glides to the end of its entry, so the
  *   camera flies into the band's cut face. Focus then moves to the act's headline.
  * - The index: hovering or focusing a band's link tells the director which band to bring forward;
@@ -11,10 +11,11 @@
  * - Count-up (§3): an act's numbers count up when its result appears. The real value stays in the
  *   DOM; the counting copy is an aria-hidden overlay (`data-ticker`), and it ends on the exact text.
  * - Ripples (§8.6) on everything pressed, and the cursor that follows (§8.7, fine pointers only).
+ * - The thin progress bar under the header (v2.6).
  */
 import type Lenis from 'lenis';
 import { ACTS } from '@/content/acts';
-import { LAYER_IDS } from '@/content/layer-ids';
+import { HOME_LAYERS } from '@/content/layer-ids';
 import { scrollLive } from './store';
 import type { FrameListener } from './effects';
 import { tune } from './tune';
@@ -76,17 +77,14 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
       const link = (e.target as Element | null)?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
       const hash = link?.getAttribute('href') ?? '';
       const layer = /^#layer-([a-z-]+)$/.exec(hash)?.[1];
-      if (link && layer && (LAYER_IDS as readonly string[]).includes(layer)) {
+      if (link && layer && (HOME_LAYERS as readonly string[]).includes(layer)) {
         // Stopped here so Lenis's own anchor scrolling does not take the flight over.
         e.preventDefault();
         e.stopPropagation();
         afterNextPaint(() => flyTo(layer));
-        // The navigator's list on phones closes as its own click handler would have done.
-        const toggle = document.querySelector<HTMLButtonElement>('.core-toggle[aria-expanded="true"]');
-        if (link.closest('.core-nav')) toggle?.click();
         return;
       }
-      if (link && (hash === '#summary' || hash === '#finale-drawer')) {
+      if (link && (hash === '#summary' || hash === '#finale-drawer' || hash === '#contact')) {
         e.preventDefault();
         e.stopPropagation();
         afterNextPaint(() => flyTo('next', document.querySelector(hash)));
@@ -94,7 +92,7 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
       }
       // A band chosen in 3D (the director's raycast over the split core).
       if (!link && scrollLive.hub && scrollLive.pointerBand >= 0 && !(e.target as Element | null)?.closest?.('a, button, input, label, summary')) {
-        const layer = LAYER_IDS[scrollLive.pointerBand];
+        const layer = HOME_LAYERS[scrollLive.pointerBand];
         if (layer === 'next' && document.querySelector('[data-act="next"][data-on]')) afterNextPaint(() => flyTo('next', document.querySelector('#finale-drawer')));
         else if (layer) afterNextPaint(() => flyTo(layer));
       }
@@ -104,10 +102,9 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
 
   // ── The index: links tell the director which band to bring forward ──
   const bandOf = (el: Element | null): number => {
-    const a = el?.closest?.('[data-band-link], .core-ring') as HTMLAnchorElement | null;
+    const a = el?.closest?.('[data-band-link]') as HTMLAnchorElement | null;
     if (!a) return -1;
-    const id = a.dataset.bandLink ?? /#layer-([a-z-]+)/.exec(a.getAttribute('href') ?? '')?.[1] ?? '';
-    return (LAYER_IDS as readonly string[]).indexOf(id);
+    return (HOME_LAYERS as readonly string[]).indexOf(a.dataset.bandLink ?? '');
   };
   on('pointerover', (e) => {
     scrollLive.linkBand = bandOf(e.target as Element);
@@ -208,28 +205,6 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
     { capture: true },
   );
 
-  // ── §10-H: sound, optional and off by default. Its code is fetched on the first switch-on. ──
-  const soundToggle = document.querySelector<HTMLButtonElement>('[data-sound-toggle]');
-  let sound: { stop: () => void } | null = null;
-  const onSound = () => {
-    if (!soundToggle) return;
-    const turnOn = soundToggle.getAttribute('aria-pressed') !== 'true';
-    soundToggle.setAttribute('aria-pressed', String(turnOn));
-    if (turnOn) {
-      void import('@/lib/sound').then(({ startSound }) => {
-        if (soundToggle.getAttribute('aria-pressed') === 'true' && !sound) sound = startSound(addFrameListener);
-      });
-    } else {
-      sound?.stop();
-      sound = null;
-    }
-  };
-  soundToggle?.addEventListener('click', onSound);
-  cleanups.push(() => {
-    soundToggle?.removeEventListener('click', onSound);
-    sound?.stop();
-  });
-
   // ── Keyboard: a section's overlay is fixed to the screen and follows the story (v2.4), so focusing
   //    one of its links no longer scrolls the page there by itself: fly to that section. ──
   const onFocusIn = (e: FocusEvent) => {
@@ -280,8 +255,9 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
     headline.setAttribute('data-inked', '');
   }
 
-  // ── The brush of light (§10-B): the strokes of each act's mark, added here because only the cinema draws them. ──
-  for (const mark of document.querySelectorAll<HTMLElement>('.act-kanji[data-kanji]')) {
+  // ── The brush of light (§10-B; v2.6: on the title card's mark only): the strokes, added here
+  //    because only the cinema draws them. ──
+  for (const mark of document.querySelectorAll<HTMLElement>('.act-card-kanji[data-kanji]')) {
     const strokes = KANJI_STROKES[mark.dataset.kanji ?? ''] ?? [];
     if (strokes.length === 0 || mark.querySelector('svg')) continue;
     mark.style.setProperty('--n', String(strokes.length));
@@ -333,7 +309,6 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
     counting.set(value, { from, to, act, format });
   };
   const sections = [...document.querySelectorAll<HTMLElement>('section[data-act]')];
-  let recordHook: ((section: HTMLElement) => void) | null = null;
   const mo = new MutationObserver((records) => {
     for (const r of records) {
       const section = r.target as HTMLElement;
@@ -349,111 +324,16 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
         }
         continue;
       }
-      if (r.attributeName === 'data-recorded') recordHook?.(section);
       if (r.attributeName === 'data-result') {
         for (const li of section.querySelectorAll<HTMLElement>('.act-metrics:not(.act-metrics-then) .act-metric')) {
           const v = li.querySelector<HTMLElement>('.metric-value');
-          if (v && section.dataset.act !== 'catchup') startCount(v, li.dataset.count ?? '', section.dataset.act ?? '');
+          if (v) startCount(v, li.dataset.count ?? '', section.dataset.act ?? '');
         }
       }
     }
   });
-  for (const s of sections) mo.observe(s, { attributes: true, attributeFilter: ['data-result', 'data-recorded'] });
+  for (const s of sections) mo.observe(s, { attributes: true, attributeFilter: ['data-result'] });
   cleanups.push(() => mo.disconnect());
-
-  // ── §13.3 The results ledger: leaving an act, its result flies as a small light into the act's
-  //    band of the navigator and stays recorded there (the band then shows it on hover and focus). ──
-  const recordedActs = new Set<string>();
-  const record = (section: HTMLElement) => {
-    const id = section.dataset.layer ?? '';
-    const band = document.querySelector<HTMLElement>(`[data-nav-band="${id}"]`);
-    if (!band || recordedActs.has(id) || !band.querySelector('.core-result')) return;
-    recordedActs.add(id);
-    const from = (section.querySelector('.act-result [data-win] .metric-value') ?? section.querySelector('.act-result .metric-value') ?? section.querySelector('.act-result .compare'))?.getBoundingClientRect();
-    const to = band.getBoundingClientRect();
-    if (!from || from.width === 0 || to.width === 0) {
-      band.setAttribute('data-recorded', '');
-      return;
-    }
-    const spark = document.createElement('span');
-    spark.className = 'ledger-spark';
-    spark.setAttribute('aria-hidden', 'true');
-    document.body.append(spark);
-    const x0 = from.left + from.width / 2;
-    const y0 = from.top + from.height / 2;
-    const x1 = to.left + to.width / 2;
-    const y1 = to.top + to.height / 2;
-    // A soft arc: it lifts a little before it goes to the band.
-    const flight = spark.animate(
-      [
-        { transform: `translate(${x0}px, ${y0}px) scale(0.2)`, opacity: 0 },
-        { transform: `translate(${x0 + (x1 - x0) * 0.12}px, ${y0 - 36}px) scale(1.3)`, opacity: 1, offset: 0.22 },
-        { transform: `translate(${x1}px, ${y1}px) scale(0.45)`, opacity: 1 },
-      ],
-      { duration: 950, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards' },
-    );
-    const done = () => {
-      spark.remove();
-      band.setAttribute('data-recorded', '');
-      band.querySelector('.core-ring')?.animate([{ filter: 'brightness(2.4)' }, { filter: 'brightness(1)' }], { duration: 900, easing: 'ease-out' });
-    };
-    flight.finished.then(done, done);
-  };
-  recordHook = record;
-  cleanups.push(() => {
-    for (const el of document.querySelectorAll('.ledger-spark')) el.remove();
-  });
-
-  // ── §12.3 The first hint: once, right after the hero has appeared; gone with the first scroll. ──
-  const ICON_WHEEL = '<svg viewBox="0 0 16 24" width="12" height="18" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="21" rx="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path class="nav-hint-wheel" d="M8 6v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-  const ICON_BANDS = '<svg viewBox="0 0 18 24" width="13" height="18" aria-hidden="true"><path d="M3 3h12M3 9h12M3 15h12M3 21h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity="0.45"/><path d="M3 9h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
-  let hintEl: HTMLElement | null = null;
-  if (main?.dataset.hintScroll && main.dataset.hintBand) {
-    const hint = document.createElement('p');
-    hint.className = 'nav-hint';
-    hint.setAttribute('data-nav-hint', '');
-    hint.setAttribute('aria-hidden', 'true');
-    const item = (icon: string, text: string) => {
-      const span = document.createElement('span');
-      span.className = 'nav-hint-item';
-      span.innerHTML = icon;
-      span.append(text);
-      return span;
-    };
-    const sep = document.createElement('span');
-    sep.className = 'nav-hint-sep';
-    sep.textContent = '／';
-    hint.append(item(ICON_WHEEL, main.dataset.hintScroll), sep, item(ICON_BANDS, main.dataset.hintBand));
-    main.before(hint);
-    cleanups.push(() => hint.remove());
-    hintEl = hint;
-  }
-  if (hintEl) {
-    const hint = hintEl;
-    const HINT_KEY = 'gt-hint';
-    let seen = false;
-    try {
-      seen = window.sessionStorage.getItem(HINT_KEY) === '1';
-    } catch {
-      // No storage: the hint simply shows.
-    }
-    if (seen || window.scrollY > 40) hint.remove();
-    else {
-      const onFirstScroll = () => {
-        if (window.scrollY < 40) return;
-        window.removeEventListener('scroll', onFirstScroll);
-        hint.setAttribute('data-gone', '');
-        window.setTimeout(() => hint.remove(), 600);
-        try {
-          window.sessionStorage.setItem(HINT_KEY, '1');
-        } catch {
-          // Nothing to remember it in: it shows again next time.
-        }
-      };
-      window.addEventListener('scroll', onFirstScroll, { passive: true });
-      cleanups.push(() => window.removeEventListener('scroll', onFirstScroll));
-    }
-  }
 
   // ── Ripples (§8.6): a soft ring of light from whatever was pressed. It starts when the press is
   //    let go, where the cursor's ring opens again (§11.2), so the two read as one motion. ──
@@ -487,7 +367,6 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
       nextRipple += 1;
       el.style.left = `${e.clientX}px`;
       el.style.top = `${e.clientY}px`;
-      window.dispatchEvent(new Event('gt:ripple')); // the optional sound answers with one small note
       el.getAnimations().forEach((a) => a.cancel());
       el.animate(
         [
@@ -506,14 +385,13 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
   cleanups.push(() => ripples.forEach((r) => r.remove()));
 
   // ── The cursor that follows (§8.7, §11.2): fine pointers only; gone on touch and keyboard.
-  //    A ring a little behind the pointer; a short tail of light when it moves fast; near a band, a
-  //    card or a button it is drawn toward it and takes a little of its shape; pressed, it closes,
-  //    and opens again into the ripple. Soft and slow before anything else. ──
+  //    A ring a little behind the pointer; over a band, a card or a button it is drawn toward it and
+  //    takes a little of its shape; pressed, it closes, and opens again into the ripple. Soft and slow
+  //    before anything else. (The comet tail was removed in v2.6: owner, 2026-12-16.) ──
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
   let cursor: HTMLElement | null = null;
   let ring: HTMLElement | null = null;
   let labelEl: HTMLElement | null = null;
-  const sparks: HTMLElement[] = [];
   const ptr = { x: -100, y: -100 };
   const cx = new Spring(-100, 13);
   const cy = new Spring(-100, 13);
@@ -532,21 +410,47 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
     document.body.appendChild(cursor);
     ring = cursor.querySelector<HTMLElement>('.cursor-ring');
     labelEl = cursor.querySelector<HTMLElement>('.cursor-label');
-    for (let i = 0; i < 14; i += 1) {
-      const el = document.createElement('span');
-      el.className = 'cursor-spark';
-      el.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(el);
-      sparks.push(el);
-    }
-    cleanups.push(() => {
-      cursor?.remove();
-      sparks.forEach((el) => el.remove());
-    });
+    cleanups.push(() => cursor?.remove());
   }
   const enterText = main?.dataset.cursorEnter ?? '';
   const readText = main?.dataset.cursorRead ?? '';
   let overLink: Element | null = null;
+  // What the ring is drawn toward: only the thing under the pointer (pointerover), and only its own
+  // box, read when the pointer moves onto it or moves (at most every 100 ms) — never in the frame
+  // after the director has written to the page, and not while the page scrolls: a scroll only drops
+  // the box until the pointer moves again. (The old scan of every link forced layouts of up to 188 ms
+  // at 4x CPU, and reading one box on scroll still forced 92 ms: WORKLOG 2026-12-16.)
+  const MAGNET = 'a[href], button:not([disabled]), .gate';
+  type Box = { x: number; y: number; w: number; h: number };
+  let magnet: HTMLElement | null = null;
+  let box: Box | null = null;
+  let boxAt = -1e9;
+  const readBox = (force = false) => {
+    const now = performance.now();
+    if (!magnet || (!force && now - boxAt < 100)) return;
+    boxAt = now;
+    const r = magnet.getBoundingClientRect();
+    const big = r.width > 0.6 * window.innerWidth || r.height > 0.5 * window.innerHeight;
+    box = r.width < 4 || r.height < 4 || big ? null : { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+  };
+  on(
+    'pointerover',
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.<HTMLElement>(MAGNET) ?? null;
+      magnet = el && el.closest('main, .site-header, .site-footer') ? el : null;
+      box = null;
+      readBox(true);
+    },
+    { passive: true },
+  );
+  on(
+    'scroll',
+    () => {
+      box = null;
+      boxAt = -1e9;
+    },
+    { passive: true },
+  );
   on(
     'pointermove',
     (e) => {
@@ -562,6 +466,7 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
       }
       hidden = false;
       overLink = (e.target as Element | null)?.closest?.('a[href], button:not([disabled]), .gate') ?? null;
+      readBox();
     },
     { passive: true },
   );
@@ -574,33 +479,20 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
   const onDocLeave = () => (hidden = true);
   document.documentElement.addEventListener('pointerleave', onDocLeave);
   cleanups.push(() => document.documentElement.removeEventListener('pointerleave', onDocLeave));
-  const bedrock = document.querySelector<HTMLElement>('[data-act="bedrock"]');
-  let pointerShown = false;
-
-  // What the ring is drawn toward: the things that can be pressed and are on screen now. Their
-  // boxes are read at most a few times a second, and only while the mouse is in use.
-  const MAGNET = 'main a[href], main button:not([disabled]), .gate, .site-header a, .site-header button, .core-nav a, .core-nav button';
-  type Box = { x: number; y: number; w: number; h: number };
-  let boxes: Box[] = [];
-  let boxesAt = -1e9;
-  const readBoxes = (now: number) => {
-    boxesAt = now;
-    boxes = [];
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    for (const el of document.querySelectorAll<HTMLElement>(MAGNET)) {
-      const r = el.getBoundingClientRect();
-      if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
-      if (r.width > 0.6 * vw || r.height > 0.5 * vh) continue;
-      if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-      boxes.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height });
-    }
+  // ── v2.6: the thin progress bar under the header — how far down the page the reader is. The
+  //    page's height is read on resize only (a ResizeObserver), never in the frame; the frame reads
+  //    scrollY (no layout) and writes one transform when it changed. ──
+  const progressBar = document.querySelector<HTMLElement>('[data-progress]');
+  let maxScroll = 1;
+  const measureMax = () => {
+    maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   };
-  let lastScrollY = -1;
-  let sparkAt = 0;
-  let nextSpark = 0;
-  let lastX = -100;
-  let lastY = -100;
+  measureMax();
+  const pageSize = new ResizeObserver(measureMax);
+  pageSize.observe(document.body);
+  cleanups.push(() => pageSize.disconnect());
+  let progressAt = -1;
+  let pointerShown = false;
   let lastFrame = 0;
   const written = new Map<string, string>();
   const put = (key: string, value: string, apply: () => void) => {
@@ -610,13 +502,18 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
   };
 
   const removeFrame = addFrameListener((timeMs) => {
-    // Count-up: 1.2 s, eased out long (§8.1), ending on the real text.
-    const now = performance.now();
     // §9-3: the numbers count with the scroll (and back), not with a clock.
     for (const [el, c] of counting) {
       const t = scrollLive.revealAct === c.act ? scrollLive.reveal : 1;
       if (t >= 0.999) el.removeAttribute('data-ticker');
       else el.setAttribute('data-ticker', c.format(c.from + (c.to - c.from) * easeOutQuint(t)));
+    }
+    if (progressBar) {
+      const at = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      if (Math.abs(at - progressAt) > 0.0005) {
+        progressAt = at;
+        progressBar.style.transform = `scaleX(${at.toFixed(4)})`;
+      }
     }
     if (!cursor || !ring) return;
     const dt = Math.min(0.1, lastFrame ? (timeMs - lastFrame) / 1000 : 0.016);
@@ -627,21 +524,15 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
     let amount = 0;
     const band = scrollLive.hub && scrollLive.pointerBand >= 0;
     if (!hidden) {
-      if (now - boxesAt > 350 || window.scrollY !== lastScrollY) {
-        if (now - boxesAt > 120) readBoxes(now);
-        lastScrollY = window.scrollY;
-      }
-      let best = 44;
-      for (const b of boxes) {
-        const dx = Math.max(0, Math.abs(ptr.x - b.x) - b.w / 2);
-        const dy = Math.max(0, Math.abs(ptr.y - b.y) - b.h / 2);
+      if (box) {
+        const dx = Math.max(0, Math.abs(ptr.x - box.x) - box.w / 2);
+        const dy = Math.max(0, Math.abs(ptr.y - box.y) - box.h / 2);
         const d = Math.hypot(dx, dy);
-        if (d < best) {
-          best = d;
-          near = b;
+        if (d < 44) {
+          near = box;
+          amount = 1 - d / 44;
         }
       }
-      if (near) amount = 1 - best / 44;
       if (band && scrollLive.pointerBandAt) {
         near = { x: scrollLive.pointerBandAt[0], y: scrollLive.pointerBandAt[1], w: 60, h: 60 };
         amount = 1;
@@ -664,7 +555,7 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
       label = next;
       if (labelEl) labelEl.textContent = label;
     }
-    const lantern = window.scrollY < window.innerHeight * 0.8 || (bedrock?.hasAttribute('data-main') ?? false);
+    const lantern = window.scrollY < window.innerHeight * 0.8;
     put('hidden', String(hidden), () => cursor?.toggleAttribute('data-hidden', hidden));
     put('lantern', String(lantern), () => cursor?.toggleAttribute('data-lantern', lantern));
     put('label', String(!!label), () => cursor?.toggleAttribute('data-label', !!label));
@@ -676,28 +567,6 @@ export function startCinemaUi({ lenis, addFrameListener }: { lenis: Lenis; addFr
     const r = ring;
     put('pos', `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`, () => (c.style.transform = written.get('pos') as string));
     put('ring', `scale(${(s * wx).toFixed(3)}, ${(s * wy).toFixed(3)})`, () => (r.style.transform = written.get('ring') as string));
-
-    // The tail: a few motes of light left behind, only while the ring moves; faster, a little longer.
-    const speed = Math.hypot(x - lastX, y - lastY) / Math.max(dt, 1e-3); // px per second
-    lastX = x;
-    lastY = y;
-    if (!hidden && speed > 260 && now - sparkAt > Math.max(22, 70 - speed / 40)) {
-      sparkAt = now;
-      const el = sparks[nextSpark % sparks.length] as HTMLElement;
-      nextSpark += 1;
-      const jx = (Math.random() - 0.5) * 7;
-      const jy = (Math.random() - 0.5) * 7;
-      const scale = 0.6 + Math.random() * 0.8;
-      el.style.left = `${(x + jx).toFixed(1)}px`;
-      el.style.top = `${(y + jy).toFixed(1)}px`;
-      el.animate(
-        [
-          { opacity: 0.75, transform: `scale(${scale.toFixed(2)})` },
-          { opacity: 0, transform: `translate(${(jx * 1.5).toFixed(1)}px, ${(jy * 1.5 + 5).toFixed(1)}px) scale(0.2)` },
-        ],
-        { duration: 380 + Math.min(320, speed / 9), easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-      );
-    }
   });
   cleanups.push(removeFrame);
 

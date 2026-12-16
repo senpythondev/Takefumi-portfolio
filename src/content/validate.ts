@@ -185,6 +185,7 @@ export const DERIVED_NUMBERS: Record<string, string> = {
 
 /** Every human-readable string of the cinematic home (docs/STORYBOARD.md). */
 export function* cinemaStrings(c: SiteContent): Generator<{ path: string; text: string; rich: boolean; citation?: boolean }> {
+  yield { path: 'cinema.careerTitle', text: c.cinema.careerTitle, rich: false };
   yield { path: 'cinema.coreHeadline', text: c.cinema.coreHeadline, rich: true };
   yield { path: 'cinema.indexGuide', text: c.cinema.indexGuide, rich: false };
   yield { path: 'cinema.gentenClash.left', text: c.cinema.gentenClash.left, rich: false };
@@ -199,9 +200,9 @@ export function* cinemaStrings(c: SiteContent): Generator<{ path: string; text: 
   }
 }
 
-/** The big numbers of each act (STORYBOARD §3: two or three; the catch-up act shows four, one at a time). */
+/** The numbers of each act (STORYBOARD §3: two or three big ones; v2.6: the career section adds four small ones). */
 export function actMetricIds(c: SiteContent): string[] {
-  return Object.values(c.cinema.acts).flatMap((a) => [...a.metrics, ...(a.then ?? [])]);
+  return Object.values(c.cinema.acts).flatMap((a) => [...a.metrics, ...(a.then ?? []), ...(a.also ?? [])]);
 }
 
 /** The two quoted amounts of the Genten clash (STORYBOARD §4 act 3-2), in the order the quote gives them. */
@@ -244,9 +245,8 @@ export function structureProblems(c: SiteContent): string[] {
     }
   }
   for (const [id, act] of Object.entries(c.cinema.acts)) {
-    const max = id === 'catchup' ? 4 : 3;
-    if (act.metrics.length > max) problems.push(`[${c.locale}] cinema.acts.${id}: at most ${max} big numbers, got ${act.metrics.length}`);
-    for (const m of [...act.metrics, ...(act.then ?? [])]) {
+    if (act.metrics.length > 3) problems.push(`[${c.locale}] cinema.acts.${id}: at most 3 big numbers, got ${act.metrics.length}`);
+    for (const m of [...act.metrics, ...(act.then ?? []), ...(act.also ?? [])]) {
       used.add(m);
       if (!metricIds.has(m)) problems.push(`[${c.locale}] cinema.acts.${id}: unknown metric ${m}`);
     }
@@ -283,7 +283,7 @@ export function parityProblems(ja: SiteContent, en: SiteContent): string[] {
   const cinemaTokens = (x: SiteContent) => [...cinemaStrings(x)].flatMap((s) => tokensIn(s.text)).sort().join(',');
   if (cinemaTokens(ja) !== cinemaTokens(en)) problems.push('cinema: metric references differ between ja and en');
   for (const id of Object.keys(ja.cinema.acts) as (keyof SiteContent['cinema']['acts'])[]) {
-    const ids = (x: SiteContent) => [...x.cinema.acts[id].metrics, '|', ...(x.cinema.acts[id].then ?? [])].join(',');
+    const ids = (x: SiteContent) => [...x.cinema.acts[id].metrics, '|', ...(x.cinema.acts[id].then ?? []), '|', ...(x.cinema.acts[id].also ?? [])].join(',');
     if (ids(ja) !== ids(en)) problems.push(`cinema.acts.${id}: big numbers differ between ja and en`);
     const keys = (x: SiteContent) => `${x.cinema.acts[id].beats ? 'beats' : ''}${x.cinema.acts[id].role ? 'role' : ''}|${Object.keys(x.cinema.acts[id].labels ?? {}).sort().join(',')}`;
     if (keys(ja) !== keys(en)) problems.push(`cinema.acts.${id}: beats or labels differ between ja and en`);

@@ -27,8 +27,10 @@
    - `https://dev.to/kaze001`（DEVプロフィール）
    - `https://dev.to/kaze001/english-guides-say-y6-million-the-fsa-says-y18-million-genten-checks-japans-money-rules-against-4jfe`（Genten記事）
    - `mailto:sen.python.dev@gmail.com`（HTMLに平文で書かず、クライアント側で組み立てる）
+   - DEV・GitHub・メールの3つは、ヘッダー・ヒーロー・フィナーレの連絡先カード・フッターに常に表示する（オーナー承認 2026-12-16）
    - `https://kanjivg.tagaini.net/`（漢字の書き順データ KanjiVG の出典。フッターのクレジットからリンクする。PM 承認、STORYBOARD v2.4）
    - `https://schema.org`（リンクではない。Person の構造化データ（JSON-LD）の `@context` に必要な語彙の識別子。href としては出さない。PM 指示「Person structured data」2026-11-20）
+   - `https://mtl-research.com`（特許開示システムの公開サイト。クライアントの許可を得て掲載し、画面に「クライアントの許可を得て掲載」と添える。オーナー承認 2026-12-16）
    - `https://pegasus-job.com`（先方の了承後に有効化。`NEXT_PUBLIC_ENABLE_PEGASUS_LINK` フラグで制御）
    - 技術経歴書に記載された内容は公開してよい。サイトに載せる個人情報は、名前・メール・GitHub・DEVだけにする。
 3. AIトレーニングプラットフォームの名称・タスク内容・リポジトリ名は書かない。
@@ -45,7 +47,7 @@
 - **next-intl**（`ja` を既定、`en`）
 - **zod**（コンテンツスキーマ）
 - **pdf-lib**（特許シーンの透かしPDFをクライアント側で生成）
-- 品質ティアの決め方（ライブラリなし。PM_REVIEW_06・07 で detect-gpu を外した）：簡単な判定（reduced-motion・Save-Data・WebGL2 非対応・ソフトウェア描画は static、タッチ端末は medium から、デスクトップは high から）＋ drei の `PerformanceMonitor` による実行中の自動調整
+- 品質ティアの決め方（ライブラリなし。PM_REVIEW_06・07 で detect-gpu を外した）：簡単な判定（reduced-motion・Save-Data・WebGL2 非対応・ソフトウェア描画・オーナーの明示的な指定は static、タッチ端末は medium から、デスクトップは high から）＋ 自前の自動調整（`src/three/quality.ts` の `createAdaptiveQuality`。3秒の中央値が 42fps 未満で1段下げ、8秒の中央値が 57fps 以上で1段上げる。変更の間隔は8秒以上、下限は low で、**フレームレートを理由に static にはしない**。オーナー決定 2026-12-16）。WebGL のコンテキストが失われたら復帰を待ち、だめなら作り直す。static にするのは2回失敗したときだけ
 - **Playwright**（E2E・スクリーンショット比較）、**Lighthouse CI**（性能の自動計測）
 
 ライブラリを追加するときは、理由とバンドルサイズへの影響を報告してから入れる。
@@ -74,9 +76,9 @@ src/
 public/media/                     # 匿名化済み素材のみ
 ```
 
-- **Canvasは1つだけ。** スクロール位置から「現在の地層」を決め、その地層と前後1枚のシーンだけをマウントする。それ以外は破棄してGPUメモリを解放する。
+- **Canvasは1つだけ。** スクロール位置から「現在の地層」を決め、**その地層のシーンだけ**をマウントする（オーナー決定 2026-12-16。以前は前後1枚も）。次のシーンはコードだけ先読みし（CPU側のデータを用意する `prepare` も各シーンに持たせられる）、マウントはしない。それ以外は破棄してGPUメモリを解放する。描画は、何かが動いている間だけ行い、タブが隠れている間は止める。
 - 各シーンは遅延読み込みの独立したチャンクにする（3Dの描画ツリー内のシーンは `React.lazy`）。最初の描画（LCP）に3Dを含めない。
-- **3Dは、読み込みが終わったらすぐ準備を始める**（medium と high ティア。最初の操作を待たない。STORYBOARD §3-2）。準備中の様子は、第0幕のボアホールが掘り進む演出で見せる。ページを止める読み込み画面は作らない。low ティアは変化があるときだけ描く。
+- **3Dは、読み込みが終わったらすぐ準備を始める**（medium と high ティア。最初の操作を待たない。STORYBOARD §3-2）。準備中の様子は、第0幕のボアホールが掘り進む演出で見せる。ページを止める読み込み画面は作らない。どのティアも、変化があるときだけ描く。
 - **ホームはシネマティック・スクロール**（STORYBOARD §3-1）：各シーンは「1行の見出し＋大きな数字2〜3個＋ケーススタディへのリンク」だけにし、長い説明文は `/[locale]/work/[id]` に置く。各幕は固定した全画面のシーンで、スクロール量に対応したタイムラインとして再生し、戻せば逆再生される。
 - **ポストプロセス**（ブルーム、被写界深度）は high ティアで使い、medium では軽量版にする（STORYBOARD §3-4）。
 - **static 版と reduced-motion 版**は、同じ物語を、各シーンのポスター画像と HTML で見せる（STORYBOARD §3-5）。

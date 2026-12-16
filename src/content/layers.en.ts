@@ -538,6 +538,8 @@ export const contentEn = {
     },
   ],
   cinema: {
+    // v2.6: the deep layers, the catch-up and the bedrock as one section on the home.
+    careerTitle: 'Career and skills',
     // STORYBOARD act 1.
     coreHeadline: '{{career-years}} of strata, in a single core.',
     indexGuide: 'Choose a band, or keep digging',
@@ -617,9 +619,8 @@ export const contentEn = {
         ],
         labels: { doc: 'Disclosure document', sign: 'NDA e-signature', sms: 'SMS identity check', corp: 'Corporate-number check', pdf: 'Watermarked PDF', users: '{{patent-capacity}} registration limit' },
       },
-      deep: { headline: 'Industry after industry, layer on layer.', metrics: ['deep-count'] },
-      catchup: { headline: 'New ground, dug fast.', metrics: ['genten-days', 'php-duration', 'auction-duration', 'patent-duration'] },
-      bedrock: { headline: 'Before the digging, the principles.', metrics: [] },
+      // v2.6: "Career and skills" — the eight projects, then the catch-up durations and the three creeds.
+      deep: { headline: 'Industry after industry, layer on layer.', metrics: ['deep-count'], also: ['genten-days', 'php-duration', 'auction-duration', 'patent-duration'] },
       next: { headline: 'There are layers I have not dug into yet. The next one could be your project.', metrics: [] },
     },
   },

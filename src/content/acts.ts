@@ -1,5 +1,5 @@
 /**
- * The acts of the cinematic home (docs/STORYBOARD.md v2.1 §2, §8.1, §8.3). Locale-free and zod-free:
+ * The acts of the cinematic home (docs/STORYBOARD.md v2.6 §2, §8.1, §8.3). Locale-free and zod-free:
  * imported by the server components (section heights, kanji) and by the 3D director (beats).
  *
  * - `len`: scroll length in viewport heights while the act's frame is pinned (svh on phones),
@@ -7,30 +7,33 @@
  * - `pause`: the "ma" after the result (§8.1): this much of the act, just before the return, holds
  *   the result while only the motes drift.
  * - `side`: where the headline sits next to the world's object (alternating, Sixfold).
- * - `kanji`: the one-character mark of the section (§8.3).
+ * - `kanji`: the one-character mark of the section (§8.3), written by the brush of light on its title card.
+ *
+ * v2.6 (owner, 2026-12-16): ten sections. The hero and the index are one passage (the core rises
+ * and splits straight away: 350 → 230 viewport heights), and the deep layers, the catch-up and the
+ * bedrock are one section, 「経歴とスキル」 (the act keeps the id `deep`; the case studies and the
+ * evidence pages keep their URLs).
  */
-import type { LayerId } from './layer-ids.ts';
+import type { HomeLayerId, LayerId } from './layer-ids.ts';
 
-export type ActId = 'surface' | 'explode' | Exclude<LayerId, 'surface'>;
-export type Act = { id: ActId; layer: LayerId | null; len: number; pause: number; side: 'L' | 'R' | null; kanji: string | null };
+export type ActId = 'surface' | 'explode' | Exclude<HomeLayerId, 'surface'>;
+export type Act = { id: ActId; layer: HomeLayerId | null; len: number; pause: number; side: 'L' | 'R' | null; kanji: string | null };
 
 export const ACTS: readonly Act[] = [
-  { id: 'surface', layer: 'surface', len: 200, pause: 0, side: 'L', kanji: '掘' },
-  { id: 'explode', layer: null, len: 150, pause: 0, side: null, kanji: null },
+  { id: 'surface', layer: 'surface', len: 110, pause: 0, side: 'L', kanji: '掘' },
+  { id: 'explode', layer: null, len: 120, pause: 0, side: null, kanji: null },
   { id: 'current', layer: 'current', len: 175, pause: 25, side: 'R', kanji: '照' },
   { id: 'genten', layer: 'genten', len: 325, pause: 25, side: 'L', kanji: '証' },
   { id: 'site-migration', layer: 'site-migration', len: 275, pause: 25, side: 'R', kanji: '流' },
   { id: 'php-audit', layer: 'php-audit', len: 325, pause: 25, side: 'L', kanji: '繕' },
   { id: 'auction', layer: 'auction', len: 305, pause: 25, side: 'R', kanji: '冷' },
   { id: 'patent', layer: 'patent', len: 275, pause: 25, side: 'L', kanji: '透' },
-  { id: 'deep', layer: 'deep', len: 220, pause: 20, side: 'R', kanji: '積' },
-  { id: 'catchup', layer: 'catchup', len: 140, pause: 20, side: 'L', kanji: '速' },
-  { id: 'bedrock', layer: 'bedrock', len: 140, pause: 20, side: 'R', kanji: '礎' },
+  { id: 'deep', layer: 'deep', len: 260, pause: 30, side: 'R', kanji: '積' },
   { id: 'next', layer: 'next', len: 150, pause: 0, side: 'L', kanji: '次' },
 ];
 
 /** The acts that enter a world through a band's cut face (STORYBOARD §3). */
-export const WORLD_ACTS = ACTS.filter((a) => a.layer && a.layer !== 'surface').map((a) => a.id as Exclude<LayerId, 'surface'>);
+export const WORLD_ACTS = ACTS.filter((a) => a.layer && a.layer !== 'surface').map((a) => a.id as Exclude<HomeLayerId, 'surface'>);
 
 /** Layers with a case-study page (/[locale]/work/[id]): the long texts moved off the home. */
 export const WORK_IDS = ['current', 'genten', 'site-migration', 'php-audit', 'auction', 'patent', 'deep', 'catchup'] as const satisfies readonly LayerId[];
@@ -40,9 +43,11 @@ export function isWorkId(id: string): id is WorkId {
   return (WORK_IDS as readonly string[]).includes(id);
 }
 
-/** The one-character mark of a layer (§8.3). */
+/** The one-character mark of every layer (§8.3), including the two that no longer have their own act. */
+const KANJI: Record<LayerId, string> = { surface: '掘', current: '照', genten: '証', 'site-migration': '流', 'php-audit': '繕', auction: '冷', patent: '透', deep: '積', catchup: '速', bedrock: '礎', next: '次' };
+
 export function kanjiOf(layer: LayerId): string {
-  return ACTS.find((a) => a.layer === layer)?.kanji ?? '';
+  return KANJI[layer];
 }
 
 /**

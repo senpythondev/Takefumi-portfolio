@@ -13,7 +13,7 @@
 import { z } from 'zod';
 // The layer ids live in a zod-free module so the 3D code can use them without pulling zod into
 // the 3D base chunk (perf-auditor, 2026-11-19).
-import { LAYER_IDS, type LayerId } from './layer-ids.ts';
+import { HOME_LAYERS, LAYER_IDS, type HomeLayerId, type LayerId } from './layer-ids.ts';
 
 export { LAYER_IDS };
 export type { LayerId };
@@ -189,6 +189,8 @@ export const ActCopySchema = z.object({
   metrics: z.array(IdSchema).max(4),
   /** The numbers the result switches to afterwards (Genten: accuracy → answered with an official source). */
   then: z.array(IdSchema).max(3).optional(),
+  /** Smaller numbers under the big ones (v2.6: the career section's four catch-up durations). */
+  also: z.array(IdSchema).max(4).optional(),
   /**
    * The act told in four beats (STORYBOARD v2.4 §12.2): ① problem, ② investigation, ③ action,
    * ④ result. One plain sentence each; numbers are {{metric}} tokens.
@@ -209,14 +211,16 @@ export const SiteContentSchema = z.object({
     role: z.string().min(1),
   }),
   layers: z.array(LayerSchema).length(LAYER_IDS.length),
-  /** Lines of the cinematic home (docs/STORYBOARD.md v2.1): one headline per act, metrics as {{tokens}}. */
+  /** Lines of the cinematic home (docs/STORYBOARD.md v2.6): one headline per act, metrics as {{tokens}}. */
   cinema: z.object({
+    /** v2.6: the name of the merged section (deep layers, catch-up and bedrock) on the home. */
+    careerTitle: z.string().min(1),
     /** Act 1: the core lies on its side, filling the screen. */
     coreHeadline: RichTextSchema,
     /** Act 2: the small guide once the split core is the index. */
     indexGuide: z.string().min(1),
-    /** Acts 3–7, one per layer after the surface. */
-    acts: z.object(Object.fromEntries(LAYER_IDS.filter((id) => id !== 'surface').map((id) => [id, ActCopySchema])) as Record<Exclude<LayerId, 'surface'>, typeof ActCopySchema>),
+    /** One per section after the index (v2.6: the home's layers; catch-up and bedrock are part of `deep`). */
+    acts: z.object(Object.fromEntries(HOME_LAYERS.filter((id) => id !== 'surface').map((id) => [id, ActCopySchema])) as Record<Exclude<HomeLayerId, 'surface'>, typeof ActCopySchema>),
     /** Act 3-2: who says which amount in the quoted clash (the amounts themselves come from the citation). */
     gentenClash: z.object({ left: z.string().min(1), right: z.string().min(1) }),
     /** 3-5 result (§13.1): what the fix changed, as "after" against a "before" that has no number. */

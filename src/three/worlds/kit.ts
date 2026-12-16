@@ -67,6 +67,11 @@ export type WorldContext = {
   coreModel: (bands: number) => Group;
   /** Where the act's result lands (fraction of the act; the pause after it holds the result). */
   result: number;
+  /**
+   * What the world module's optional `prepare(tier)` computed at idle while the previous act was on
+   * screen (CPU-side data only, e.g. the city's matrices), or undefined if it has not run yet.
+   */
+  prepared?: unknown;
 };
 
 /** The story's own progress 0–1 for act progress `p` (same as WorldInput.q). */
@@ -312,15 +317,13 @@ export function disposeGroup(group: Group) {
  * slow springs): `uAttract` = the pointer in NDC, twice (xy: a quicker follower, zw: a slower one —
  * each mote follows a mix of the two by its seed, so they never move as one sheet), `uAttractK` =
  * how much the pointer is there (0 once it has left), `uDrag` = the flow of a finger's drag.
- * `uSpeed` (§10-F) = how fast the story is moving, 0–1: motes stretch into short streaks of light
- * while it moves fast and are quiet points again when it slows (kept small on purpose).
+ * (v2.6: the speed streaks of §10-F were removed.)
  */
-export const ATTRACT = { uAttract: { value: new Vector4() }, uAttractK: { value: 0 }, uDrag: { value: new Vector2() }, uSpeed: { value: 0 } };
+export const ATTRACT = { uAttract: { value: new Vector4() }, uAttractK: { value: 0 }, uDrag: { value: new Vector2() } };
 export const ATTRACT_GLSL = /* glsl */ `
 uniform vec4 uAttract;
 uniform float uAttractK;
 uniform vec2 uDrag;
-uniform float uSpeed;
 // Moves the clip-space position toward the pointer; returns 0–1, how close to it the mote is.
 float attract(inout vec4 clip, float seed) {
   vec2 ndc = clip.xy / max(clip.w, 1e-3);
@@ -351,12 +354,9 @@ export function motes(count: number, box: [number, number, number], center: [num
     fragment: /* glsl */ `
       uniform vec3 uColor;
       uniform float uFade;
-      uniform float uSpeed;
       varying float vA;
       void main() {
-        // Moving fast, a mote is a short upright streak; slow, a round point.
-        vec2 c = (gl_PointCoord - 0.5) * vec2(1.0 + 5.0 * uSpeed, 1.0);
-        float a = smoothstep(0.5, 0.0, length(c));
+        float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
         gl_FragColor = vec4(uColor * a * vA * uFade, 1.0);
       }`,
     vertex: /* glsl */ `
@@ -373,7 +373,7 @@ export function motes(count: number, box: [number, number, number], center: [num
         p.y += sin(uTime * (0.04 + seed * 0.05) + seed * 17.0) * 0.4;
         p.z += cos(uTime * (0.06 + seed * 0.04) + seed * 11.0) * 0.4;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = uSize * (0.5 + seed) * uPx * (10.0 / max(0.5, -mv.z)) * (1.0 + 2.2 * uSpeed);
+        gl_PointSize = uSize * (0.5 + seed) * uPx * (10.0 / max(0.5, -mv.z));
         gl_Position = projectionMatrix * mv;
         float near = attract(gl_Position, seed);
         vA = (0.15 + 0.85 * pow(fluct(uTime, seed), 2.0)) * (1.0 + 1.4 * near * fluct(uTime * 2.3, seed + 0.37));
